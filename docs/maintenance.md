@@ -95,10 +95,14 @@ powershell -File .\tools\check-public.ps1
 # 安装状态与结构兼容性
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
+powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 
 # 行为测试（需要 Chrome 或 Edge）
 powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
 powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
+
+# opencode-lsp 协议与真实语言服务器测试
+powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 ```
 
 `verify` 会通过内置 CLI 查询服务端状态和 GUI bundle，运行时尽量让 Desktop 处于运行状态。报错时先看它打印的版本和失败项，再对照 [`compatibility.md`](compatibility.md)。

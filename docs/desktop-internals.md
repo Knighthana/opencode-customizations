@@ -124,6 +124,26 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
   （pin board 定位）也会查询它。`net-proxy` 把未建会话时的开关挂在这个容器里。
 - 对应的行为测试：`desktop/shared/plugins/net-proxy/tests/test.ps1`。
 
+## 内置 Bun
+
+`resources\opencode-cli.exe` 同时是一个编译过的 Bun（2.4.3 对应 Bun 1.4.4）。
+设置环境变量后它会以 Bun CLI 的身份运行：
+
+```powershell
+$env:BUN_BE_BUN = "1"
+& "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\resources\opencode-cli.exe" --version
+# 1.4.4
+```
+
+`opencode-cli.exe x ...` 等价于 `bunx`，例如：
+
+```powershell
+& $exe x --bun typescript-language-server --stdio
+```
+
+`opencode-lsp` 插件用这个入口在**没有系统 Node.js** 的机器上按需安装并运行 npm
+上的语言服务器；`BUN_BE_BUN` 只对子进程设置，不影响 Desktop 本身。
+
 ## 设置存储
 
 - `%APPDATA%\ai.opencode.desktop\opencode.settings`：窗口/onboarding/背景色等。

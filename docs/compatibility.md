@@ -2,8 +2,8 @@
 
 ## 兼容性怎么判定
 
-这个仓库不维护“支持版本白名单”。`enter-newline` 真正依赖的是少量可检查的
-结构，而不是某个版本号：
+这个仓库不维护“支持版本白名单”。插件真正依赖的是少量可检查的结构，而不是某个
+版本号：
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
@@ -14,11 +14,18 @@
 | `data-suggestion-id` | App 内部 DOM | 中 | 同上 |
 | `document.execCommand("insertLineBreak")` | 浏览器 API（deprecated，Chromium 仍支持） | 低 | 同上 |
 | 表单 `requestSubmit()` | 标准 Web API | 低 | 行为测试 |
+| `@opencode/plugin` `Plugin.define` / `ctx.tool.transform` | 插件 API | 中 | `opencode-lsp` 的 `verify.ps1` 和 `tests/run.ps1` |
+| `ctx.tool.hook("execute.after")` | 插件 API | 中 | `opencode-lsp` 的 fake server 测试 |
+| `ctx.tool.namespace` / `options.codemode` | 插件 API | 中 | `opencode-lsp` 的测试与真实会话 |
+| 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
+| `BUN_BE_BUN=1` / `opencode-cli.exe x` | OpenCode 内置 Bun 行为 | 中 | `opencode-lsp` 的真实 TS/JSON integration 测试 |
 
 `verify.ps1 -Deep` 全绿即表示当前 Desktop 兼容。**版本号与兼容性判断无关**，
 所以 Desktop 更新后不需要回来改版本表，只需要（想确认时）跑一次自检。
 
 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯。
+`enter-newline` 的 `-Deep` 检查 `app.asar` 内部标记；`opencode-lsp` 的 `-Deep`
+检查服务端插件加载、测试入口和协议 fixture 是否齐全。
 
 ## net-proxy 的依赖
 
@@ -41,6 +48,7 @@
 | 2026-11-18 | 2.3.2 | 2.3.2 | Windows | install + `verify -Deep` + 22 项行为测试 + 渲染层集成探针 | 通过 |
 | 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 27 项新会话页行为测试 | 通过 |
 | 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
+| 2026-12-02 | 2.4.3 | 2.4.3 | Windows | `opencode-lsp` install + `verify -Deep` + 6 组测试 + 真实 TS/JSON 服务器 | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -61,6 +69,18 @@
   目录（服务端日志为 `failed to load plugin ... ENOENT`），改写路径后即恢复。
   `verify.ps1` 现在会直接列出失效路径。
 
+## V2 的 LSP
+
+OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但不会运行语言服务器、
+不暴露 LSP 工具、也不产生 LSP 诊断。`opencode-lsp` 是补丁：它读取同一份 `lsp`
+配置（或插件 options），在服务端插件运行时启动服务器，并注册 `lsp_*` 工具和
+`tool.execute.after` 诊断注入。
+
+它不等于 V1 的完整 LSP：不内置服务器，也没有 Desktop 编辑器 UI 的红波浪线/补全；
+但会优先使用项目/系统里的服务器，npm 上的服务器则通过 OpenCode 自带的 Bun
+（`BUN_BE_BUN=1` + `bun x`）按需下载，不需要系统安装 Node.js。TypeScript 还会
+在找不到 TypeScript 5.x 时用自带 Bun 安装一次 `typescript@5`。
+
 ## Desktop 升级后的流程
 
 1. 先正常使用一次；如果按键行为正确，通常不需要动作。
@@ -71,6 +91,8 @@
    powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
    powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
    powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
+   powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
+   powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
    ```
 
 3. 按结果处理：
@@ -79,9 +101,10 @@
 | --- | --- | --- |
 | `Config points at this plugin` | 全局配置没指向当前路径（常见于仓库移动后） | 重新运行 `install.ps1`，或改写配置里的路径 |
 | `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 重新运行对应 `install.ps1`（会替换同名旧路径），或手动改写路径 |
-| `Server lists enter-newline` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
+| `Server lists enter-newline` / `Server lists opencode-lsp` / `Server lists net-proxy` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
 | `Server serves the current GUI bundle` | 服务端 bundle 和本地文件不一致 | `Ctrl+R` 或重启 Desktop；确认文件已保存 |
 | `App still has ...` | Desktop 改了内部 DOM 标记 | 更新插件里的选择器，再跑 `tests/test.ps1` |
+| `opencode-lsp` 测试里的 `protocol` / `config` 失败 | LSP 插件 API 或配置语义变了 | 对照官方插件文档和 LSP 3.17 metaModel 更新测试 |
 | 插件完全不在 `Settings > Extensions > Plugins` | GUI API 或加载方式变化 | 对照最新 GUI 插件文档 |
 
 4. 改完插件后重新跑测试和自检。
@@ -92,4 +115,5 @@
   条件不满足就返回 `false`，把按键交还给 App；
 - 加载失败时 App 只失去这个插件的贡献，不会启动失败；
 - 版本号只作为诊断信息，不作为放行条件；
+- LSP 服务器启动失败、超时或没有安装时，只跳过诊断，不影响编辑和其他工具；
 - 如果 GUI 插件 API 发生破坏性变化，优先按官方文档迁移，而不是继续依赖旧接口。
