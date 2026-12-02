@@ -1,8 +1,7 @@
 # Web
 
-OpenCode Web UI（浏览器标签页）的定制。
-
-GUI 插件在 Web 上可能复用 Desktop 的渲染层，但 `ctx.app.platform` 是 `web`，
-安装和验证方式也不同。放进这里的条目需要单独在浏览器里验证。
+浏览器里的 OpenCode Web UI 定制会放在这里。
 
 目前没有条目。
+
+现有的两个插件只面向 Desktop，没有在 Web UI 里验证过。Web 端的安装和验证方式与 Desktop 不同，不能直接复用。

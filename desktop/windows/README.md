@@ -1,8 +1,7 @@
 # Desktop / Windows
 
-只在 Windows 上生效或安装的 OpenCode Desktop 定制。
+目前没有仅限 Windows 的条目。
 
-如果定制在 Windows / macOS / Linux 上行为一致，请放到
-[`../shared/`](../shared/README.md)，不要按 OS 复制三份。
+现有的两个插件都在 [`../shared/`](../shared/README.md)，Windows 也能用。
 
-目前没有 Windows 专属条目。
+如果以后出现依赖 Windows 路径、系统 API 或安装方式的定制，会放在这里。安装方法见根 [README](../../README.md)。

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — 2026-12-02
+
+### 文档
+
+- 重写根 README 和各目录 README，按“有什么用、怎么装、怎么用、有什么限制”
+  组织，不再把维护约定放在使用者入口。
+- 新增 `docs/maintenance.md`，合并原 README 的维护约定和 `docs/targets.md`
+  的目录规则；`docs/targets.md` 移除。
+- 精简 `enter-newline` 和 `net-proxy` 的 README，实现细节仍留在
+  `docs/desktop-internals.md`。
+
 ## Unreleased — 2026-11-18
 
 ### net-proxy
@@ -16,7 +27,7 @@
 - 仓库重定义为 `opencode-customizations`：用于收集可分享、可复用的 OpenCode /
   OpenCode Desktop 自定义，而不是只服务单个插件。
 - 按作用对象分目录：`desktop/shared`、`desktop/windows|macos|linux`、
-  `cli-tui`、`mobile`、`web`；规则见 `docs/targets.md`。
+  `cli-tui`、`mobile`、`web`；规则见 `docs/maintenance.md`。
 - `enter-newline` 移动到 `desktop/shared/plugins/enter-newline/`，插件 id 保持
   `enter-newline`。
 - 安装/自检/测试跟随条目：`install.ps1`、`verify.ps1`、`tests/` 都在条目目录内。
@@ -30,7 +41,7 @@
 - 移除 README 中与仓库范围无关的说明，并把 changelog 里的“可交付”
   统一为“可复用”。
 - 新增 `tools/check-public.ps1`：扫描私有语境引用、本机绝对路径和疑似凭据，
-  在 `docs/targets.md` 增加写作规则和提交前检查项。
+  在 `docs/maintenance.md` 增加写作规则和提交前检查项。
 
 ### 兼容性
 
