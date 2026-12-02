@@ -43,6 +43,8 @@ export type PluginOptions = {
   servers?: Record<string, LspServerConfig>
   /** Server ids to disable. */
   disabled?: string[]
+  /** Allow project-level `lsp` config to add/override server commands. Default false. */
+  allowProjectConfig?: boolean
   /** Development-only self test. Writes a JSON report under the temp directory. */
   selfTest?: boolean
   /** Write LSP stderr and initialize payloads to a temp debug log. */
@@ -61,6 +63,7 @@ export type ResolvedConfig = {
   enabled: boolean
   diagnostics: boolean
   autoInstall: boolean
+  allowProjectConfig: boolean
   settleMs: number
   timeout: number
   startTimeout: number

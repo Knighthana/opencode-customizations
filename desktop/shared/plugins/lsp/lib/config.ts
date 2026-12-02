@@ -81,7 +81,7 @@ function readJsonc(path: string): RawConfig | undefined {
   }
 }
 
-function configPaths(directory: string): string[] {
+function globalConfigPaths(): string[] {
   const home = homedir()
   const paths: string[] = []
 
@@ -89,6 +89,20 @@ function configPaths(directory: string): string[] {
     join(home, ".config", "opencode", "opencode.json"),
     join(home, ".config", "opencode", "opencode.jsonc"),
   )
+
+  // System/managed config has the highest precedence in OpenCode, so read it last.
+  if (platform() === "win32") {
+    const programData = process.env.ProgramData || "C:\\ProgramData"
+    paths.push(join(programData, "opencode", "opencode.json"), join(programData, "opencode", "opencode.jsonc"))
+  } else {
+    paths.push("/etc/opencode/opencode.json", "/etc/opencode/opencode.jsonc")
+  }
+
+  return [...new Set(paths)]
+}
+
+function projectConfigPaths(directory: string): string[] {
+  const paths: string[] = []
 
   // Walk from the filesystem root down to the location so closer files win.
   const chain: string[] = []
@@ -109,14 +123,6 @@ function configPaths(directory: string): string[] {
     )
   }
 
-  // System/managed config has the highest precedence in OpenCode, so read it last.
-  if (platform() === "win32") {
-    const programData = process.env.ProgramData || "C:\\ProgramData"
-    paths.push(join(programData, "opencode", "opencode.json"), join(programData, "opencode", "opencode.jsonc"))
-  } else {
-    paths.push("/etc/opencode/opencode.json", "/etc/opencode/opencode.jsonc")
-  }
-
   return [...new Set(paths)]
 }
 
@@ -128,7 +134,7 @@ function isEmptyObject(value: unknown): value is Record<string, unknown> {
  * Reads the effective `lsp` key without depending on V2 internals. V2 still
  * accepts and preserves this key, it simply does not act on it.
  */
-function readLspFromConfig(directory: string): {
+function readLspFromConfig(paths: string[]): {
   enabled: boolean | undefined
   servers: Map<string, LspServerConfig>
   disabled: Set<string>
@@ -137,7 +143,7 @@ function readLspFromConfig(directory: string): {
   const disabled = new Set<string>()
   let enabled: boolean | undefined
 
-  for (const path of configPaths(directory)) {
+  for (const path of paths) {
     const doc = readJsonc(path)
     if (!doc || !("lsp" in doc)) continue
     const lsp = doc.lsp
@@ -237,8 +243,20 @@ function applyOverrides(target: Map<string, ResolvedServer>, overrides: Record<s
 }
 
 export function resolveConfig(directory: string, options: PluginOptions = {}): ResolvedConfig {
-  const fromFile = readLspFromConfig(directory)
-  const enabled = options.enabled === false ? false : fromFile.enabled === false ? false : true
+  const globalConfig = readLspFromConfig(globalConfigPaths())
+  const projectConfig = readLspFromConfig(projectConfigPaths(directory))
+  const allowProjectConfig = options.allowProjectConfig === true
+
+  // LSP starts arbitrary executables, so it is off unless the user explicitly
+  // opts in. Project config alone must never enable it: a cloned repository
+  // could otherwise point a server command at malicious code.
+  let enabled = false
+  if (options.enabled === true) enabled = true
+  if (globalConfig.enabled === true) enabled = true
+  if (globalConfig.enabled === false) enabled = false
+  if (options.enabled === false) enabled = false
+  if (projectConfig.enabled === false) enabled = false
+  if (!enabled && allowProjectConfig && projectConfig.enabled === true) enabled = true
 
   const servers = new Map<string, ResolvedServer>()
 
@@ -248,9 +266,19 @@ export function resolveConfig(directory: string, options: PluginOptions = {}): R
     }
   }
 
-  mergeServers(servers, Object.fromEntries(fromFile.servers), false)
+  mergeServers(servers, Object.fromEntries(globalConfig.servers), false)
 
-  for (const id of fromFile.disabled) {
+  if (allowProjectConfig) {
+    mergeServers(servers, Object.fromEntries(projectConfig.servers), false)
+  }
+
+  for (const id of globalConfig.disabled) {
+    servers.delete(id)
+  }
+
+  // A project may always remove a server; it just cannot add one unless
+  // allowProjectConfig is explicitly enabled.
+  for (const id of projectConfig.disabled) {
     servers.delete(id)
   }
 
@@ -264,6 +292,7 @@ export function resolveConfig(directory: string, options: PluginOptions = {}): R
     enabled,
     diagnostics: options.diagnostics !== false,
     autoInstall: options.autoInstall !== false,
+    allowProjectConfig,
     settleMs: Number.isFinite(options.settleMs) ? Math.max(0, options.settleMs!) : 400,
     timeout: Number.isFinite(options.timeout) ? Math.max(1000, options.timeout!) : 8000,
     startTimeout: Number.isFinite(options.startTimeout) ? Math.max(1000, options.startTimeout!) : 60000,

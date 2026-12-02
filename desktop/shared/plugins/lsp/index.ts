@@ -377,7 +377,20 @@ export default Plugin.define({
         "servers",
         "List configured LSP servers, whether their command can be found, and whether one is running.",
         { type: "object", properties: {}, additionalProperties: false },
-        async () => text(formatServerList(describeServers())),
+        async () => {
+          if (!config.enabled) {
+            return text(
+              [
+                "LSP is disabled.",
+                "",
+                "LSP servers are arbitrary executables and can run code, so the plugin stays off until you opt in.",
+                "Enable it globally with `\"lsp\": true` in `~/.config/opencode/opencode.json`, or with plugin option `\"enabled\": true`.",
+                "Project-level `lsp` config cannot enable LSP unless plugin option `\"allowProjectConfig\": true` is set.",
+              ].join("\n"),
+            )
+          }
+          return text(formatServerList(describeServers()))
+        },
       )
 
       add(
@@ -391,6 +404,7 @@ export default Plugin.define({
                 enabled: config.enabled,
                 diagnostics: config.diagnostics,
                 autoInstall: config.autoInstall,
+                allowProjectConfig: config.allowProjectConfig,
                 bootstrapTypeScript: options.bootstrapTypeScript !== false,
                 timeout: config.timeout,
                 startTimeout: config.startTimeout,

@@ -81,6 +81,10 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 （`BUN_BE_BUN=1` + `bun x`）按需下载，不需要系统安装 Node.js。TypeScript 还会
 在找不到 TypeScript 5.x 时用自带 Bun 安装一次 `typescript@5`。
 
+因为语言服务器可以执行任意代码，插件默认关闭，只有全局 `lsp: true` 或插件
+`options.enabled: true` 才启动。项目级 `lsp` 配置默认只能禁用服务器，不能添加或
+覆盖命令；需要显式 `options.allowProjectConfig: true`。
+
 ## Desktop 升级后的流程
 
 1. 先正常使用一次；如果按键行为正确，通常不需要动作。

@@ -4,7 +4,7 @@
 
 - **enter-newline**：让 `Enter` 换行、`Ctrl/Cmd+Enter` 发送。写长 prompt 时不再一按回车就发出去。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
-- **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。
+- **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 
 三个插件可以单独安装，也可以一起装。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
 
@@ -27,7 +27,7 @@
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+（二选一）；
 - 不需要 Node/npm，没有构建步骤；
 - `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`；
-- `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链。
+- `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用。
 
 在仓库根目录执行：
 
@@ -112,6 +112,17 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 powershell -File .\desktop\shared\plugins\lsp\install.ps1
 ```
 
+LSP 服务器是可执行程序，可能被用来执行恶意代码，所以插件**默认关闭**。确认信任当前项目和配置后，在全局配置里显式打开：
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "lsp": true
+}
+```
+
+关闭用 `"lsp": false`。项目级 `lsp` 字段默认不能开启 LSP 或注入服务器命令；需要显式设置 `allowProjectConfig: true`。
+
 自检和测试：
 
 ```powershell
@@ -147,15 +158,6 @@ powershell -File .\desktop\shared\plugins\lsp\install.ps1 -Uninstall
 ```
 
 然后按 `Ctrl+R` 或重启 Desktop。
-
-## 仓库结构
-
-```
-desktop/shared/plugins/enter-newline/   插件本体、安装、自检、行为测试
-desktop/shared/plugins/net-proxy/       插件本体、安装、自检、命令行开关
-desktop/shared/plugins/lsp/             LSP 服务端插件、安装、自检、协议测试
-docs/                                   兼容性判定和 Desktop 内部结构笔记
-```
 
 每个插件目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
 

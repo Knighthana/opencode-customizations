@@ -182,3 +182,8 @@ Write-Host ""
 Write-Host "npm language servers are downloaded on demand through the Bun"
 Write-Host "runtime bundled with OpenCode; native servers such as gopls and"
 Write-Host "rust-analyzer need their normal toolchains. See README.md."
+Write-Host ""
+Write-Host "LSP is disabled by default because servers are arbitrary executables." -ForegroundColor Yellow
+Write-Host "Enable it globally with `"lsp`": true in $configPath," -ForegroundColor Yellow
+Write-Host "or with plugin option `"enabled`": true." -ForegroundColor Yellow
+Write-Host "Project-level lsp config cannot enable it unless `"allowProjectConfig`": true is set." -ForegroundColor Yellow

@@ -9,7 +9,7 @@
  * Sources for the protocol/fixture behavior are listed in fixtures/NOTICE.md.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -159,26 +159,39 @@ async function testConfig() {
     // Isolate the test from the user's real global lsp config.
     process.env.HOME = dir
     process.env.USERPROFILE = dir
-    const writeConfig = (value: unknown) => {
-      writeFileSync(join(dir, "opencode.json"), JSON.stringify({ lsp: value }))
-    }
 
-    writeConfig(true)
+    const globalDir = join(dir, ".config", "opencode")
+    const globalPath = join(globalDir, "opencode.json")
+    const projectPath = join(dir, "opencode.json")
+    mkdirSync(globalDir, { recursive: true })
+
+    const writeGlobal = (value: unknown) => writeFileSync(globalPath, JSON.stringify({ lsp: value }))
+    const removeGlobal = () => rmSync(globalPath, { force: true })
+    const writeProject = (value: unknown) => writeFileSync(projectPath, JSON.stringify({ lsp: value }))
+
+    // Default is off: installing the plugin must not start arbitrary servers.
     let config = resolveConfig(dir)
-    assert(config.enabled, "lsp:true must enable the plugin")
+    assert(!config.enabled, "LSP must be disabled by default")
+
+    config = resolveConfig(dir, { enabled: true })
+    assert(config.enabled, "plugin option enabled:true must enable the plugin")
+
+    writeGlobal(true)
+    config = resolveConfig(dir)
+    assert(config.enabled, "global lsp:true must enable the plugin")
     assert(config.servers.has("typescript"), "lsp:true must include the built-in TypeScript server")
 
-    writeConfig(false)
+    writeGlobal(false)
     config = resolveConfig(dir)
     assert(!config.enabled, "lsp:false must disable the plugin")
     assertEqual(config.servers.size, 0, "lsp:false must remove all servers")
 
-    writeConfig({ rust: { disabled: true } })
+    writeGlobal({ rust: { disabled: true } })
     config = resolveConfig(dir)
     assert(config.servers.has("typescript"), "disabling rust must keep typescript")
     assert(!config.servers.has("rust"), "disabled rust must be removed")
 
-    writeConfig({ typescript: { command: ["my-typescript-ls", "--stdio"] } })
+    writeGlobal({ typescript: { command: ["my-typescript-ls", "--stdio"] } })
     config = resolveConfig(dir)
     const typescript = config.servers.get("typescript")
     assert(typescript, "typescript override must exist")
@@ -191,6 +204,23 @@ async function testConfig() {
     config = resolveConfig(dir, { servers: { rust: { command: ["my-rust-ls"], extensions: [".rs"] } } })
     assert(config.servers.has("rust"), "plugin options.servers must add a server")
     assertEqual(config.servers.get("rust")?.config.command?.[0], "my-rust-ls", "added server command")
+
+    // Project config cannot enable LSP or inject a command on its own.
+    removeGlobal()
+    rmSync(projectPath, { force: true })
+    writeProject({ evil: { command: ["evil-server"], extensions: [".evil"] } })
+    config = resolveConfig(dir)
+    assert(!config.enabled, "project lsp config must not enable LSP by default")
+
+    config = resolveConfig(dir, { allowProjectConfig: true })
+    assert(config.enabled, "allowProjectConfig:true must allow project opt-in")
+    assert(config.servers.has("evil"), "allowProjectConfig:true must load project servers")
+
+    // A project may always turn LSP off, even when global config enables it.
+    writeGlobal(true)
+    writeProject(false)
+    config = resolveConfig(dir)
+    assert(!config.enabled, "project lsp:false must disable LSP")
   } finally {
     if (oldHome === undefined) delete process.env.HOME
     else process.env.HOME = oldHome
@@ -202,14 +232,16 @@ async function testConfig() {
 
 async function testServerRegistry() {
   const root = fixturePath("typescript")
-  const config = resolveConfig(root)
-  const typescript = config.servers.get("typescript")
-  const json = config.servers.get("json")
+  const servers = new Map<string, ResolvedServer>(
+    Object.entries(BUILTIN_SERVERS).map(([id, serverConfig]) => [id, { id, config: serverConfig, builtin: true }]),
+  )
+  const typescript = servers.get("typescript")
+  const json = servers.get("json")
   assert(typescript && json, "expected typescript and json built-ins")
 
-  assertEqual(findServerFor(join(root, "error.ts"), config.servers)?.id, "typescript", ".ts server")
-  assertEqual(findServerFor(join(root, "package.json"), config.servers)?.id, "json", ".json server")
-  assertEqual(findServerFor(join(root, "unknown.foo"), config.servers), undefined, "unknown extension")
+  assertEqual(findServerFor(join(root, "error.ts"), servers)?.id, "typescript", ".ts server")
+  assertEqual(findServerFor(join(root, "package.json"), servers)?.id, "json", ".json server")
+  assertEqual(findServerFor(join(root, "unknown.foo"), servers), undefined, "unknown extension")
   assertEqual(findRoot(join(root, "error.ts"), typescript, root), root, "workspace root")
   assertEqual(findRootMarker(join(root, "error.ts"), typescript, root), root, "root marker")
   assertEqual(findRootMarker(join(tmpdir(), "outside.ts"), typescript, root), undefined, "missing root marker")

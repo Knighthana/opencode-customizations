@@ -144,6 +144,26 @@ $env:BUN_BE_BUN = "1"
 `opencode-lsp` 插件用这个入口在**没有系统 Node.js** 的机器上按需安装并运行 npm
 上的语言服务器；`BUN_BE_BUN` 只对子进程设置，不影响 Desktop 本身。
 
+## opencode-lsp 客户端行为
+
+- 一个服务器按 `server id + 工作区根` 缓存；同一项目内复用进程。默认关闭，只有
+  全局 `lsp: true` 或插件 `options.enabled: true` 才会启动。
+- 项目级 `lsp` 配置默认只能禁用服务器，不能添加或覆盖命令；需要显式
+  `options.allowProjectConfig: true`。这样克隆不受信任的仓库不会直接执行其中的
+  `command`。
+- 打开文件时发送 `textDocument/didOpen`；内容变化时发送全量
+  `textDocument/didChange`（`textDocumentSync = 1`）。
+- 支持 push 诊断（`textDocument/publishDiagnostics`）和 pull 诊断
+  （`textDocument/diagnostic`，如果服务器声明了 `diagnosticProvider`）。
+- Windows 服务器的诊断 URI 可能把盘符小写化；客户端用文件路径归一化后匹配缓存，
+  不能直接按 URI 字符串比较。
+- 服务器请求 `workspace/configuration`、`workspace/workspaceFolders`、
+  `client/registerCapability`、`workspace/applyEdit` 等会得到合理响应；
+  `workspace/applyEdit` 一律返回 `{ applied: false }`，插件不会偷偷改文件。
+- 插件卸载时会对所有服务器发 `shutdown` / `exit`，然后清理缓存。
+- npm 服务器通过 `BUN_BE_BUN=1` + `opencode-cli.exe x --bun` 启动；
+  TypeScript 需要 `lib/tsserver.js`，找不到时用 `bun add -g typescript@5` 安装一次。
+
 ## 设置存储
 
 - `%APPDATA%\ai.opencode.desktop\opencode.settings`：窗口/onboarding/背景色等。

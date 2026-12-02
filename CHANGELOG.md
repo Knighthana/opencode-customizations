@@ -59,6 +59,9 @@
   code actions、服务器列表/配置/重启。
 - 通过 `tool.execute.after` 在 `edit`/`write`/`patch` 成功后注入 error/warning
   诊断，不阻断编辑。
+- LSP 默认关闭：语言服务器是任意可执行程序，需要全局 `lsp: true` 或插件
+  `options.enabled: true` 才启动。项目级 `lsp` 配置默认不能添加/覆盖命令，
+  需要显式 `allowProjectConfig: true`。
 - 提供 `install.ps1`、`verify.ps1`、`tests/fake-lsp.ps1` 自检。
 - 安装/自检/测试脚本支持 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异放在
   `_compat.ps1`。

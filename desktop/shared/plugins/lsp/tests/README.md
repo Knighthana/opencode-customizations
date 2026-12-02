@@ -63,6 +63,9 @@ Neovim 的 fake server，但用 JavaScript 重写。它把收到的每条消息�
 
 ## 手动验证真实服务器
 
+插件默认关闭；手动验证前先确保全局配置有 `"lsp": true`，或在插件 options 里设置
+`"enabled": true`。
+
 插件默认会利用 OpenCode 自带的 Bun 自动下载 `typescript-language-server`，并在
 找不到 TypeScript 5.x 时自动执行 `bun add -g typescript@5`。所以通常不需要手动
 安装 Node.js。
