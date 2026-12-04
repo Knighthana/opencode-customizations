@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — 2026-12-04
+
+### net-proxy
+
+- 新会话页也能切代理：`ComposerPill` 只作用于会话，第一轮消息之前不会渲染，
+  所以未建会话时把同一个开关挂到 `[data-slot="new-session-composer"]` 容器里。
+- 新增 `tests/test.ps1` 和 `tests/harness.html`：无头 Chromium 覆盖新会话页的
+  挂载、模式切换、菜单开合、路由离开后的卸载，以及 cleanup 后不再挂载。
+- `verify.ps1 -Deep` 增加 `data-slot=new-session-composer` 标记检查。
+- 在 OpenCode Desktop 2.4.4 上复核：`verify -Deep` 全绿，24 项行为测试通过。
+
 ## Unreleased — 2026-12-02
 
 ### 文档

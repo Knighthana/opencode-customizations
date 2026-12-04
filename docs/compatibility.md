@@ -20,12 +20,26 @@
 
 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯。
 
+## net-proxy 的依赖
+
+| 依赖 | 类型 | 风险 | 检查方式 |
+| --- | --- | --- | --- |
+| `ComposerPill` / `Style` / `Command` | 插件 API（experimental） | 中 | `verify.ps1 -Deep` + GUI bundle 一致性 |
+| `@opencode/plugin/rpc` | 插件 API（experimental） | 中 | 服务端 `plugin list` + bundle 一致性 |
+| `data-slot="new-session-composer"` | App 内部 DOM | 中 | `verify.ps1 -Deep`；`tests/test.ps1` 覆盖挂载和卸载 |
+| 服务进程的 `fetch` 读取 `HTTP(S)_PROXY` | OpenCode 服务端行为 | 中 | 手动切换后观察出口；没有自动化测试 |
+
+`ComposerPill` 只渲染在会话的输入框上方，新会话页没有这个插槽；那里改用
+`[data-slot="new-session-composer"]` 挂载同一个开关。这个标记变化只影响新会话页，
+会话里的胶囊不受影响。
+
 ## 验证记录（历史样本，不要求逐版本补充）
 
 | 日期 | Desktop | CLI | 平台 | 验证内容 | 结果 |
 | --- | --- | --- | --- | --- | --- |
 | 2026-11-18 | 2.3.0 | 2.3.0 | Windows | install + `verify -Deep` + 行为测试 | 通过 |
 | 2026-11-18 | 2.3.2 | 2.3.2 | Windows | install + `verify -Deep` + 22 项行为测试 + 渲染层集成探针 | 通过 |
+| 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 24 项新会话页行为测试 | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -43,6 +57,8 @@
    ```powershell
    powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
    powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
+   powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
+   powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
    ```
 
 3. 按结果处理：

@@ -1,8 +1,8 @@
 # OpenCode Desktop internals（调查笔记）
 
 这份笔记记录做 `enter-newline` 时确认过的 Desktop 结构，方便下次升级后快速定位，
-而不是重新翻一遍 `app.asar`。内容对应 **OpenCode Desktop 2.3.0 / 2.3.2**，
-CLI 2.3.0 / 2.3.2。
+而不是重新翻一遍 `app.asar`。内容对应 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4**，
+CLI 2.3.0 / 2.3.2 / 2.4.4。
 
 ## 安装位置（Windows）
 
@@ -89,6 +89,17 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
 - 影响：只依赖 asar 偏移/函数形状的改法（例如直接改 bundle 的字节补丁）每次
   更新都要重新定位；GUI 插件只依赖标记，因此 2.3.0 → 2.3.2 无需修改。
 
+## Composer 胶囊与第一轮会话（2.4.4）
+
+- `ComposerPill` 是按**会话**渲染的：`app/src/session/composer/plugin-pills.tsx`
+  从当前 session 构造输入，子会话不显示。只有进入某个会话后才会出现这个插槽。
+- 新会话页（路由 `/new-session`，`app/src/new-session/view.tsx`）用的是
+  `@/composer/composer`，不是会话的 `SessionComposerRegion`，没有 pill lane。
+  第一轮消息发出之前没有 session，所以插件胶囊不会出现。
+- 新会话 composer 的容器标记是 `data-slot="new-session-composer"`；app 自己
+  （pin board 定位）也会查询它。`net-proxy` 把未建会话时的开关挂在这个容器里。
+- 对应的行为测试：`desktop/shared/plugins/net-proxy/tests/test.ps1`。
+
 ## 设置存储
 
 - `%APPDATA%\ai.opencode.desktop\opencode.settings`：窗口/onboarding/背景色等。
@@ -109,7 +120,7 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
    ```
 
    重点看：`composer-editor`、`data-component="composer"`、
-   `data-suggestion-id`、`insertLineBreak`。
+   `data-suggestion-id`、`insertLineBreak`、`data-slot="new-session-composer"`。
 
 3. 看服务端是否还认这个插件：
 

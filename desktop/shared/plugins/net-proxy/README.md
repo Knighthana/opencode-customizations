@@ -26,7 +26,9 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
 ## 使用
 
-输入框上方会出现一个胶囊：
+输入框上方会出现一个胶囊。会话里它在输入框上方；还没有会话时（新会话页，也就是
+第一轮消息发出之前），同一个开关也会出现在新会话的输入框上方，可以先选好代理
+再发第一条消息。
 
 | 胶囊显示 | 含义 |
 | --- | --- |
@@ -90,11 +92,18 @@ Desktop 升级后如果胶囊消失或插件加载失败：
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 ```
 
-检查内容包括文件是否齐全、全局配置是否指向本目录、服务端是否加载插件、GUI bundle 是否与本地文件一致，以及 `-Deep` 依赖的 `app.asar` 内部标记。全部 `PASS` 说明当前 Desktop 仍然兼容。这个条目没有自动化行为测试，因为胶囊需要运行中的 Desktop 窗口。
+检查内容包括文件是否齐全、全局配置是否指向本目录、服务端是否加载插件、GUI bundle 是否与本地文件一致，以及 `-Deep` 依赖的 `app.asar` 内部标记。全部 `PASS` 说明当前 Desktop 仍然兼容。
+
+新会话页的挂载、模式切换和卸载可以用无头 Chromium 测试：
+
+```powershell
+powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
+```
 
 ## 限制
 
 - GUI 插件和 RPC 是 experimental API，Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或插件加载失败，不会静默改变网络走向。
+- 新会话页没有官方的胶囊插槽，那里的开关挂在 `[data-slot="new-session-composer"]` 容器里。Desktop 改掉这个标记时，只影响新会话页；会话里的胶囊不受影响，`verify.ps1 -Deep` 会检查该标记。
 - 代理变量作用于服务进程的 `fetch`。使用 WebSocket transport 的 provider 可能不读取这些变量。
 - 切换只影响新请求，正在流式输出的响应不会迁移。
 - 切换到 `proxy` 时会先对上游做一次 1.5 秒 TCP 探测；连不上就按直连运行，胶囊显示 `代理: 中断·直连`。运行中不会自动复检，代理中途挂掉后需要手动切到直连。

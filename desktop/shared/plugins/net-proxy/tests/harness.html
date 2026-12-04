@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>net-proxy plugin tests</title>
+  </head>
+  <body>
+    <div id="panel">
+      <div data-slot="new-session-composer" id="slot">
+        <div class="relative z-10">
+          <form data-component="composer" id="form">
+            <div data-component="composer-editor" contenteditable="true" id="editor">hello</div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <pre id="results">pending</pre>
+
+    <script type="text/plain" id="plugin-source">/*__PLUGIN_SOURCE__*/</script>
+
+    <script>
+      var results = []
+
+      function assert(name, ok, detail) {
+        results.push((ok ? "PASS " : "FAIL ") + name + (detail ? " :: " + String(detail) : ""))
+      }
+
+      function report() {
+        document.getElementById("results").textContent = results.join("\n")
+      }
+
+      // A small Solid stand-in: enough signal and effect semantics for the
+      // plugin's reactive view. The real app provides the real implementation.
+      var current = null
+
+      function createSignal(value) {
+        var subscribers = new Set()
+
+        function read() {
+          if (current && !subscribers.has(current)) {
+            subscribers.add(current)
+            current.deps.push(subscribers)
+          }
+
+          return value
+        }
+
+        function write(next) {
+          value = typeof next === "function" ? next(value) : next
+
+          for (var subscriber of Array.from(subscribers)) subscriber.run()
+        }
+
+        return [read, write]
+      }
+
+      function createEffect(fn) {
+        var effect = {
+          deps: [],
+          run: function () {
+            for (var dep of effect.deps) dep.delete(effect)
+            effect.deps = []
+
+            var previous = current
+            current = effect
+
+            try {
+              fn()
+            } finally {
+              current = previous
+            }
+          },
+        }
+
+        effect.run()
+
+        return effect
+      }
+
+      var state = { mode: "auto", upstream: "http://127.0.0.1:7897", effective: "auto", available: true }
+      var setCalls = []
+      var listeners = []
+
+      var fakeClient = {
+        rpc: function () {
+          return {
+            status: function () {
+              return Promise.resolve(Object.assign({}, state))
+            },
+            set: function (input) {
+              setCalls.push(input.mode)
+              state = Object.assign({}, state, {
+                mode: input.mode,
+                effective: input.mode === "auto" ? "auto" : input.mode,
+              })
+
+              for (var listener of listeners) listener({ data: Object.assign({}, state) })
+
+              return Promise.resolve(Object.assign({}, state))
+            },
+            events: {
+              on: function (name, listener) {
+                listeners.push(listener)
+
+                return function () {
+                  listeners = listeners.filter(function (item) {
+                    return item !== listener
+                  })
+                }
+              },
+            },
+          }
+        },
+      }
+
+      function require(name) {
+        if (name === "@opencode/plugin/gui") {
+          return {
+            Plugin: { define: function (plugin) { return plugin } },
+            ComposerPill: { registry: "composer-pill" },
+            Command: { registry: "command" },
+            Style: { registry: "style" },
+          }
+        }
+
+        if (name === "@opencode/plugin/rpc") {
+          return { Rpc: { define: function (definition) { return definition } } }
+        }
+
+        if (name === "solid-js") {
+          return { createEffect: createEffect, createSignal: createSignal }
+        }
+
+        throw new Error("unexpected require: " + name)
+      }
+
+      var module = { exports: {} }
+
+      try {
+        new Function("require", "module", "exports", document.getElementById("plugin-source").textContent)(
+          require,
+          module,
+          module.exports,
+        )
+      } catch (error) {
+        results.push("FAIL evaluating the bundle :: " + (error && error.stack ? error.stack : error))
+        report()
+        throw error
+      }
+
+      var contributions = []
+      var context = {
+        client: fakeClient,
+        add: function (registry, value) {
+          contributions.push({ registry: registry, value: value })
+        },
+        t: function (key) {
+          return key
+        },
+      }
+
+      function tick() {
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 0)
+        })
+      }
+
+      function frame() {
+        return tick().then(tick)
+      }
+
+      function pill() {
+        return document.querySelector("[data-net-proxy-pill]")
+      }
+
+      function labelText() {
+        var el = document.querySelector("[data-net-proxy-label]")
+
+        return el ? el.textContent : ""
+      }
+
+      function menu() {
+        return document.querySelector("[data-net-proxy-menu]")
+      }
+
+      async function run() {
+        var definition = module.exports
+
+        assert("bundle exports a setup", typeof definition.setup === "function")
+
+        var cleanup = definition.setup(context)
+
+        assert("setup returns a cleanup", typeof cleanup === "function")
+        assert("plugin registers a stylesheet", contributions.some(function (item) {
+          return item.registry && item.registry.registry === "style"
+        }))
+        assert("plugin registers the session pill", contributions.some(function (item) {
+          return item.registry && item.registry.registry === "composer-pill"
+        }))
+
+        await tick()
+
+        var home = document.querySelector("[data-net-proxy-home]")
+        var slot = document.getElementById("slot")
+
+        assert("pill mounts in the new-session composer", !!home)
+        assert("pill is the first child of the composer container", !!home && slot.firstElementChild === home)
+        assert("pill shows the current mode", labelText() === "代理: 自动", labelText())
+        assert("menu starts closed", !!menu() && menu().hidden)
+        assert("composer is untouched", !!document.getElementById("form"))
+
+        var button = pill()
+
+        button.click()
+
+        assert("clicking the pill opens the menu", !!menu() && !menu().hidden)
+        assert("menu has three modes", menu().querySelectorAll("[data-mode]").length === 3)
+        assert("current mode is checked", menu().querySelector('[data-mode="auto"]').getAttribute("aria-checked") === "true")
+
+        menu().querySelector('[data-mode="proxy"]').click()
+
+        await tick()
+
+        assert("choosing proxy calls the server", setCalls.indexOf("proxy") >= 0, setCalls.join(","))
+        assert("menu closes after choosing", menu().hidden)
+        assert("label switches to proxy", labelText() === "代理: 开", labelText())
+        assert("proxy tone is success", home.dataset.tone === "success", home.dataset.tone)
+
+        pill().click()
+
+        assert("menu reopens", !menu().hidden)
+
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+
+        await tick()
+
+        assert("clicking outside closes the menu", menu().hidden)
+
+        pill().click()
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+
+        assert("Escape closes the menu", menu().hidden)
+
+        slot.remove()
+
+        await frame()
+
+        assert("pill leaves with the new-session screen", !document.querySelector("[data-net-proxy-home]"))
+
+        document.getElementById("panel").appendChild(slot)
+
+        await frame()
+
+        assert("pill returns when the new-session screen mounts again", !!document.querySelector("[data-net-proxy-home]"))
+        assert("returning pill keeps the mode", labelText() === "代理: 开", labelText())
+
+        cleanup()
+
+        assert("cleanup removes the pill", !document.querySelector("[data-net-proxy-home]"))
+
+        slot.remove()
+
+        await frame()
+
+        document.getElementById("panel").appendChild(slot)
+
+        await frame()
+
+        assert("cleanup stops watching for the composer", !document.querySelector("[data-net-proxy-home]"))
+      }
+
+      run().then(report, function (error) {
+        results.push("FAIL test run threw :: " + (error && error.stack ? error.stack : error))
+        report()
+      })
+    </script>
+  </body>
+</html>

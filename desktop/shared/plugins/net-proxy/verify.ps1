@@ -7,8 +7,9 @@
 # Exit code 0 = everything passed, 1 = something needs attention.
 #
 # Compatibility is decided by these structural checks, not by a version list:
-# the entry needs the GUI plugin endpoint plus the ComposerPill and RPC APIs.
-# Desktop and CLI versions are printed for diagnostics only.
+# the entry needs the GUI plugin endpoint plus the ComposerPill, RPC and
+# new-session composer markers. Desktop and CLI versions are printed for
+# diagnostics only.
 
 [CmdletBinding()]
 param(
@@ -207,9 +208,10 @@ Add-Check "Switch state is valid" $stateOk $stateDetail
 if ($Deep) {
   if (Test-Path -LiteralPath $asar) {
     $markers = [ordered]@{
-      "ComposerPill API"      = "ComposerPill"
-      "plugin RPC module"     = "@opencode/plugin/rpc"
-      "GUI plugin endpoint"   = "/api/plugin/gui"
+      "ComposerPill API"          = "ComposerPill"
+      "plugin RPC module"         = "@opencode/plugin/rpc"
+      "GUI plugin endpoint"       = "/api/plugin/gui"
+      "new-session composer slot" = "data-slot=new-session-composer"
     }
 
     foreach ($entry in $markers.GetEnumerator()) {
