@@ -311,12 +311,14 @@ function mountHomePill(input) {
   const schedule = () => {
     if (scheduled || disposed) return
 
-    // Coalesces the burst of mutations a route change produces. A task, not a
-    // frame: the pill must also mount while the window is in the background.
+    // Coalesces the burst of mutations a route change or a streaming response
+    // produces. A task, not a frame: the pill must also mount while the window
+    // is in the background. 100 ms is below what a person notices when a new
+    // session opens, and keeps the document query off the mutation hot path.
     scheduled = setTimeout(() => {
       scheduled = undefined
       sync()
-    }, 0)
+    }, 100)
   }
 
   const onPointerDown = (event) => {

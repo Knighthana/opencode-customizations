@@ -12,6 +12,7 @@
   `data-slot=new-session-composer` 标记检查。
 - 服务端日志去掉上游 URL 的账号密码，只打印协议、主机和端口；`HTTPS_PROXY`
   只记 `set` / `unset`，不打印值。
+- 新会话页的 DOM 同步合并为 100ms 一次，避免流式输出时反复查询整个文档。
 - 在 OpenCode Desktop 2.4.4 上复核：`verify -Deep` 全绿，27 项行为测试通过。
 
 ## Unreleased — 2026-12-02

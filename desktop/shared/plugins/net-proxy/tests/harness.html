@@ -166,7 +166,9 @@
       }
 
       function frame() {
-        return tick().then(tick)
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 150)
+        })
       }
 
       function pill() {
