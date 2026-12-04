@@ -61,6 +61,8 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 { "mode": "auto", "upstream": "http://127.0.0.1:7897" }
 ```
 
+`upstream` 会原样保存。如果 URL 带账号密码，它们也会在这个文件里；插件日志只打印协议、主机和端口，不打印账号密码。
+
 ## 命令行
 
 不用 GUI 也能切换：
@@ -108,4 +110,4 @@ powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
 - 切换只影响新请求，正在流式输出的响应不会迁移。
 - 切换到 `proxy` 时会先对上游做一次 1.5 秒 TCP 探测；连不上就按直连运行，胶囊显示 `代理: 中断·直连`。运行中不会自动复检，代理中途挂掉后需要手动切到直连。
 - 探测只判断端口可达，不校验认证或节点质量。
-- 状态文件属于全局配置，多个 profile 共用；它只是开关，不含凭据。
+- 状态文件属于全局配置，多个 profile 共用；内容只有模式和上游地址。上游 URL 的账号密码（如果有）会原样保存在这里，不会写进日志。

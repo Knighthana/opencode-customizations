@@ -8,8 +8,11 @@
   所以未建会话时把同一个开关挂到 `[data-slot="new-session-composer"]` 容器里。
 - 新增 `tests/test.ps1` 和 `tests/harness.html`：无头 Chromium 覆盖新会话页的
   挂载、模式切换、菜单开合、路由离开后的卸载，以及 cleanup 后不再挂载。
-- `verify.ps1 -Deep` 增加 `data-slot=new-session-composer` 标记检查。
-- 在 OpenCode Desktop 2.4.4 上复核：`verify -Deep` 全绿，24 项行为测试通过。
+- 新会话页挂载失败时不再留下观察器，也不影响会话胶囊；`verify.ps1 -Deep` 增加
+  `data-slot=new-session-composer` 标记检查。
+- 服务端日志去掉上游 URL 的账号密码，只打印协议、主机和端口；`HTTPS_PROXY`
+  只记 `set` / `unset`，不打印值。
+- 在 OpenCode Desktop 2.4.4 上复核：`verify -Deep` 全绿，27 项行为测试通过。
 
 ## Unreleased — 2026-12-02
 

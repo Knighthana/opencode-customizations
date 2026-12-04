@@ -333,13 +333,15 @@ function mountHomePill(input) {
     if (button) button.focus()
   }
 
+  // Install the observer only after the first mount succeeded: if the app's
+  // markup surprises us, setup must not leave a listener behind.
+  createEffect(render)
+  sync()
+
   const observer = new MutationObserver(schedule)
   observer.observe(document.body, { childList: true, subtree: true })
   document.addEventListener("pointerdown", onPointerDown, true)
   document.addEventListener("keydown", onKeyDown, true)
-
-  createEffect(render)
-  sync()
 
   return {
     dispose() {
@@ -406,8 +408,16 @@ module.exports = gui.Plugin.define({
     subscribe()
     const retry = setTimeout(subscribe, 3000)
 
-    ctx.add(gui.Style, HOME_STYLE)
-    const home = mountHomePill({ view, refresh, setMode })
+    // The new-session pill is an extra: a change in the app's markup must not
+    // take down the session pill or the command.
+    let home = { dispose() {} }
+
+    try {
+      ctx.add(gui.Style, HOME_STYLE)
+      home = mountHomePill({ view, refresh, setMode })
+    } catch (error) {
+      console.log(`[net-proxy] new-session pill unavailable: ${error?.message ?? error}`)
+    }
 
     ctx.add(gui.ComposerPill, {
       id: "proxy",

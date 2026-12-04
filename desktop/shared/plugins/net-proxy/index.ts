@@ -74,6 +74,16 @@ function normalizeUpstream(value: unknown, fallback: string): string {
   return fallback
 }
 
+// Logs get copied into issues, so never print userinfo from a proxy URL.
+function loggableUpstream(value: string): string {
+  try {
+    const url = new URL(value)
+    return `${url.protocol}//${url.host}`
+  } catch {
+    return "(invalid)"
+  }
+}
+
 function readState(fallback: State): State {
   try {
     const parsed = JSON.parse(readFileSync(statePath(), "utf8")) as Partial<State>
@@ -173,7 +183,7 @@ async function createShared(ctx: { options: Record<string, unknown>; rpc: any })
 
     console.log(
       `[net-proxy] ${reason}: mode=${state.mode} effective=${effective} available=${available} ` +
-        `upstream=${state.upstream} HTTPS_PROXY=${process.env.HTTPS_PROXY ?? ""}`,
+        `upstream=${loggableUpstream(state.upstream)} proxy-env=${process.env.HTTPS_PROXY ? "set" : "unset"}`,
     )
     publish?.(snapshot())
   }

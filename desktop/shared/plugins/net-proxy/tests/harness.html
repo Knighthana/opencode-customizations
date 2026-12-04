@@ -267,6 +267,39 @@
         await frame()
 
         assert("cleanup stops watching for the composer", !document.querySelector("[data-net-proxy-home]"))
+
+        // A DOM surprise in the new-session mount must not take down the rest
+        // of the plugin (session pill, command, RPC state).
+        var failing = {
+          client: fakeClient,
+          items: [],
+          add: function (registry, value) {
+            failing.items.push({ registry: registry, value: value })
+          },
+          t: function (key) {
+            return key
+          },
+        }
+        var querySelectorAll = document.querySelectorAll
+        var failingCleanup
+
+        document.querySelectorAll = function () {
+          throw new Error("boom")
+        }
+
+        try {
+          failingCleanup = definition.setup(failing)
+        } finally {
+          document.querySelectorAll = querySelectorAll
+        }
+
+        assert("setup survives a DOM lookup failure", typeof failingCleanup === "function")
+        assert("session pill is still registered after the failure", failing.items.some(function (item) {
+          return item.registry && item.registry.registry === "composer-pill"
+        }))
+        assert("no pill is mounted after the failure", !document.querySelector("[data-net-proxy-home]"))
+
+        failingCleanup()
       }
 
       run().then(report, function (error) {
