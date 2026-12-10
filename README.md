@@ -39,6 +39,8 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
 安装脚本会把插件目录的绝对路径合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在第一次修改前备份为 `opencode.json.bak`。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
 
+> 因为记录的是绝对路径，移动或重命名仓库后需要重新运行对应插件的 `install.ps1`，或直接改写 `opencode.json` 里的旧路径。否则插件列表里可能仍有条目，但功能不会生效；`verify.ps1 -Deep` 会指出不存在的路径。
+
 > 安装和自检脚本目前只在 Windows 上验证过。插件代码本身不依赖操作系统，macOS/Linux 可以手动把插件目录加入 `~/.config/opencode/opencode.json`，但尚未验证。
 
 ## enter-newline

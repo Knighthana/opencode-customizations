@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-10
+
+### 兼容性
+
+- 在 OpenCode Desktop 2.5.1（CLI 2.5.1）上复核：`enter-newline` 的
+  `verify -Deep` 全绿、22 项行为测试通过；`net-proxy` 的 `verify -Deep` 全绿。
+  插件代码不需要修改。
+- 2.5.1 的输入框 `keydown` 仍是 `Enter && !shiftKey && !isComposing &&
+  keyCode !== 229` 后提交；GUI `Command` API 的 `bind` / `editable` / `scope` /
+  `run()` 返回 `false` 语义没有变化。设置里新增的 `questionSubmitKey` 仍只作用于
+  Question 答题面板，输入框没有原生提交键设置。
+- `verify.ps1` 在配置没有指向当前插件时打印实际配置的本地路径，并新增
+  `Configured local plugin paths exist` 检查；仓库或插件目录移动后可以直接看到
+  失效的旧绝对路径。
+
+### 文档
+
+- 补充 2.5.1 的复核记录，并说明“升级后插件失效”也可能是配置里的绝对路径过期，
+  不一定是 Desktop 改了接口。
+
 ## Unreleased — 2026-12-04
 
 ### net-proxy

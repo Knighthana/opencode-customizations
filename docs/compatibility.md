@@ -40,6 +40,7 @@
 | 2026-11-18 | 2.3.0 | 2.3.0 | Windows | install + `verify -Deep` + 行为测试 | 通过 |
 | 2026-11-18 | 2.3.2 | 2.3.2 | Windows | install + `verify -Deep` + 22 项行为测试 + 渲染层集成探针 | 通过 |
 | 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 27 项新会话页行为测试 | 通过 |
+| 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -48,6 +49,17 @@
 - 但插件依赖的四个标记没变，`onBeforeInput` 把 `insertParagraph` 换成
   `insertLineBreak` 的处理也没变；
 - 所以插件保持原样，只需重新跑一次自检。
+
+2.4.6 → 2.5.1 的变化（同样无需修改插件）：
+
+- 输入框 `keydown` 仍是 `Enter` 且未按 Shift、未在组词、`keyCode !== 229` 时
+  `preventDefault()` 后提交；`insertParagraph` → `insertLineBreak` 的处理未变。
+- GUI `Command` API 字段和 `run()` 返回 `false` 的语义未变。
+- 新增的设置项（`interfaceMode`、`navigation`、`tabGrouping`、`tabPosition` 等）
+  与输入框提交键无关；`questionSubmitKey` 仍只属于 Question 答题面板。
+- 这次“升级后插件失效”的实际原因是全局配置里的插件绝对路径仍指向已移动的旧
+  目录（服务端日志为 `failed to load plugin ... ENOENT`），改写路径后即恢复。
+  `verify.ps1` 现在会直接列出失效路径。
 
 ## Desktop 升级后的流程
 
@@ -65,7 +77,8 @@
 
 | 失败项 | 含义 | 处理 |
 | --- | --- | --- |
-| `Config points at this plugin` | 全局配置没指向当前路径 | 重新运行 `install.ps1` |
+| `Config points at this plugin` | 全局配置没指向当前路径（常见于仓库移动后） | 重新运行 `install.ps1`，或改写配置里的路径 |
+| `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 把旧路径改成当前插件目录；确认没有留下重复条目 |
 | `Server lists enter-newline` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
 | `Server serves the current GUI bundle` | 服务端 bundle 和本地文件不一致 | `Ctrl+R` 或重启 Desktop；确认文件已保存 |
 | `App still has ...` | Desktop 改了内部 DOM 标记 | 更新插件里的选择器，再跑 `tests/test.ps1` |

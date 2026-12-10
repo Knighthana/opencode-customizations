@@ -65,6 +65,6 @@ powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
 - 依赖 experimental 的 GUI 插件 API 和输入框内部 DOM 标记，Desktop 大版本升级后可能失效。
 - 失效时插件会退回默认按键行为，不会让 Desktop 无法启动；跑一次 `verify.ps1 -Deep` 就能定位是哪一层变了。
 - 回合运行中，App 自带的 “Steer/Queue ⌘⏎” 提示文字仍可能出现；实际 `Ctrl+Enter` 执行的是普通发送。
-- 已在 OpenCode Desktop 2.3.0 / 2.3.2（Windows）上验证。其他版本用 `verify.ps1 -Deep` 判断。
+- 已在 OpenCode Desktop 2.3.0 / 2.3.2 / 2.5.1（Windows）上验证。其他版本用 `verify.ps1 -Deep` 判断。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

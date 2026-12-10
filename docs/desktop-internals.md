@@ -1,8 +1,8 @@
 # OpenCode Desktop internals（调查笔记）
 
 这份笔记记录做 `enter-newline` 时确认过的 Desktop 结构，方便下次升级后快速定位，
-而不是重新翻一遍 `app.asar`。内容对应 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4**，
-CLI 2.3.0 / 2.3.2 / 2.4.4。
+而不是重新翻一遍 `app.asar`。内容对应 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 /
+2.5.1**，CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1。
 
 ## 安装位置（Windows）
 
@@ -89,6 +89,30 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
 - 影响：只依赖 asar 偏移/函数形状的改法（例如直接改 bundle 的字节补丁）每次
   更新都要重新定位；GUI 插件只依赖标记，因此 2.3.0 → 2.3.2 无需修改。
 
+### 2.5.1 复核（2026-12-10）
+
+- DOM 标记不变：`data-component="composer"`、`composer-editor`、
+  `data-suggestion-id`、`data-action="composer-submit"` 都还在。
+- 输入框 `keydown` 仍是同一段逻辑（2.5.1 内偏移约 150,797,978）：
+
+  ```js
+  if (key === `Enter` && !e.shiftKey && !e.isComposing && keyCode !== 229) {
+    preventDefault()
+    ...
+    controller.submit(...)
+  }
+  ```
+
+- `onBeforeInput` 仍把 `insertParagraph` 换成
+  `document.execCommand("insertLineBreak")`。
+- GUI 插件 API 未变：`Command` 仍有 `bind` / `editable` / `scope`，
+  `run()` 同步返回 `false` 仍表示放弃按键。
+- 设置页新增了 `interfaceMode`、`navigation`、`tabGrouping`、`tabPosition`，
+  但没有输入框提交键；`questionSubmitKey` 仍只作用于 Question 答题面板。
+- 这次从 2.4.6 升到 2.5.1 后插件不生效，原因不是上面这些结构变化，而是全局配置
+  里的绝对路径仍指向旧仓库目录，服务端报 `failed to load plugin ... ENOENT`。
+  改写路径后 `verify -Deep` 与 22 项行为测试均通过。
+
 ## Composer 胶囊与第一轮会话（2.4.4）
 
 - `ComposerPill` 是按**会话**渲染的：`app/src/session/composer/plugin-pills.tsx`
@@ -158,5 +182,5 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
 
 ## 注意
 
-- 这些是 2.3.0 的内部实现，不是稳定 API；升级后以实际安装包为准。
+- 这些是 2.3.0–2.5.1 的内部实现，不是稳定 API；升级后以实际安装包为准。
 - 不要把个人机器的绝对路径、token、日志内容提交到本仓库。

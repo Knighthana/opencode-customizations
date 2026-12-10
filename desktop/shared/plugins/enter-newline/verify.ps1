@@ -46,6 +46,14 @@ function Normalize-PluginPath([string]$value) {
   return (($value -replace "\\", "/").TrimEnd("/")).ToLowerInvariant()
 }
 
+# Only drive-letter, UNC and root paths are checked on disk. Package names
+# (including @scope/name) are left alone.
+function Test-LocalPluginPath([string]$value) {
+  if (-not $value) { return $false }
+
+  return $value -match '^(?:[A-Za-z]:[\\/]|\\\\|/)'
+}
+
 function Get-PackageEntry([object]$entry) {
   if ($entry -is [string]) { return $entry }
 
@@ -124,6 +132,8 @@ Add-Check "Global config present" (Test-Path -LiteralPath $configPath) $configPa
 
 $pluginPath = (Resolve-Path -LiteralPath $pluginDir).Path -replace "\\", "/"
 $configured = $false
+$entries = @()
+$localEntries = @()
 
 if (Test-Path -LiteralPath $configPath) {
   try {
@@ -131,16 +141,35 @@ if (Test-Path -LiteralPath $configPath) {
     $normalized = Normalize-PluginPath $pluginPath
 
     if ($config.Contains("plugins") -and $null -ne $config["plugins"]) {
-      $configured = @($config["plugins"]) | Where-Object {
-        (Normalize-PluginPath (Get-PackageEntry $_)) -eq $normalized
-      } | ForEach-Object { $true } | Select-Object -First 1
+      $entries = @($config["plugins"] | ForEach-Object { Get-PackageEntry $_ } | Where-Object { $_ })
+      $localEntries = @($entries | Where-Object { Test-LocalPluginPath $_ })
+      $configured = [bool](@($entries | Where-Object {
+            (Normalize-PluginPath $_) -eq $normalized
+          } | Select-Object -First 1))
     }
   } catch {
     Add-Check "Global config parses as JSON" $false $_.Exception.Message
   }
 }
 
-Add-Check "Config points at this plugin" ([bool]$configured) $pluginPath
+$configDetail = if ($configured) {
+  $pluginPath
+} elseif ($localEntries.Count -gt 0) {
+  "configured local paths: " + ($localEntries -join "; ")
+} else {
+  "no local plugin path in $configPath"
+}
+
+Add-Check "Config points at this plugin" $configured $configDetail
+
+$missingLocal = @($localEntries | Where-Object { -not (Test-Path -LiteralPath $_) })
+$missingDetail = if ($missingLocal.Count -eq 0) {
+  "all configured local paths exist"
+} else {
+  ($missingLocal -join "; ")
+}
+
+Add-Check "Configured local plugin paths exist" ($missingLocal.Count -eq 0) $missingDetail
 
 $listed = $false
 $package = ""
