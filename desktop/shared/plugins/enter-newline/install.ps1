@@ -36,6 +36,14 @@ function Normalize-PluginPath([string]$value) {
   return (($value -replace "\\", "/").TrimEnd("/")).ToLowerInvariant()
 }
 
+# Only drive-letter, UNC and root paths are checked on disk. Package names
+# (including @scope/name) are left alone.
+function Test-LocalPluginPath([string]$value) {
+  if (-not $value) { return $false }
+
+  return $value -match '^(?:[A-Za-z]:[\\/]|\\\\|/)'
+}
+
 function Get-PackageEntry([object]$entry) {
   if ($entry -is [string]) { return $entry }
 
@@ -65,6 +73,7 @@ Then re-run this installer (powershell or pwsh both work):
 
 $pluginPath = (Resolve-Path -LiteralPath $pluginDir).Path -replace "\\", "/"
 $normalizedPlugin = Normalize-PluginPath $pluginPath
+$pluginLeaf = Split-Path -Leaf (Resolve-Path -LiteralPath $pluginDir).Path
 
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
 
@@ -98,13 +107,26 @@ if ($config.Contains("plugins") -and $null -ne $config["plugins"]) {
   $existing = @($config["plugins"])
 }
 
+$removedStale = New-Object System.Collections.Generic.List[string]
+
 $kept = @(
   $existing | Where-Object {
     $value = Get-PackageEntry $_
 
     if ($null -eq $value) { return $true }
+    if ((Normalize-PluginPath $value) -eq $normalizedPlugin) { return $false }
 
-    return (Normalize-PluginPath $value) -ne $normalizedPlugin
+    # After the repository moves, the old absolute path stays in the config and
+    # points at nothing. Drop that copy of this plugin (same directory name) so
+    # it does not remain as a duplicate, broken entry.
+    if ((Test-LocalPluginPath $value) -and
+      -not (Test-Path -LiteralPath $value) -and
+      ((Split-Path -Leaf $value) -eq $pluginLeaf)) {
+      $removedStale.Add($value) | Out-Null
+      return $false
+    }
+
+    return $true
   }
 )
 
@@ -116,6 +138,12 @@ if ($Uninstall) {
   $config["plugins"] = @($kept + @($pluginPath))
   Write-Host "Added to $configPath :"
   Write-Host "  $pluginPath"
+}
+
+if ($removedStale.Count -gt 0) {
+  Write-Host ""
+  Write-Host "Removed stale entries for this plugin (path no longer exists):"
+  $removedStale | ForEach-Object { Write-Host "  $_" }
 }
 
 $json = $config | ConvertTo-Json -Depth 100

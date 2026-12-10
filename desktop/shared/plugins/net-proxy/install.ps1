@@ -52,6 +52,13 @@ function Normalize([string]$value) {
     return (($value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
 }
 
+# Only drive-letter, UNC and root paths are checked on disk. Package names
+# (including @scope/name) are left alone.
+function Test-LocalPluginPath([string]$value) {
+    if (-not $value) { return $false }
+    return $value -match '^(?:[A-Za-z]:[\\/]|\\\\|/)'
+}
+
 function Get-EntryPath([object]$entry) {
     if ($entry -is [string]) { return $entry }
     if ($entry -and $entry.PSObject.Properties.Name -contains 'package') { return [string]$entry.package }
@@ -74,7 +81,27 @@ if ($config.PSObject.Properties.Name -contains 'plugins') {
 }
 
 $target = Normalize $pluginDir
-$kept = @($plugins | Where-Object { (Normalize (Get-EntryPath $_)) -ne $target })
+$pluginLeaf = ($pluginDir -split '/')[-1]
+$removedStale = New-Object System.Collections.Generic.List[string]
+
+$kept = @($plugins | Where-Object {
+        $value = Get-EntryPath $_
+
+        if ($null -eq $value) { return $true }
+        if ((Normalize $value) -eq $target) { return $false }
+
+        # After the repository moves, the old absolute path stays in the config
+        # and points at nothing. Drop that copy of this plugin (same directory
+        # name) so it does not remain as a duplicate, broken entry.
+        if ((Test-LocalPluginPath $value) -and
+            -not (Test-Path -LiteralPath $value) -and
+            (($value -split '[\\/]')[-1] -eq $pluginLeaf)) {
+            $removedStale.Add($value) | Out-Null
+            return $false
+        }
+
+        return $true
+    })
 
 if ($Uninstall) {
     $next = $kept
@@ -92,6 +119,11 @@ else {
 
 $json = $config | ConvertTo-Json -Depth 20
 [IO.File]::WriteAllText($configPath, $json, (New-Object Text.UTF8Encoding($false)))
+
+if ($removedStale.Count -gt 0) {
+    Write-Host "net-proxy: removed stale entries (path no longer exists):"
+    $removedStale | ForEach-Object { Write-Host "  $_" }
+}
 
 if ($Uninstall) {
     Write-Host "net-proxy: removed from $configPath"

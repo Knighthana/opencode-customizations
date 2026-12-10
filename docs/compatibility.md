@@ -78,7 +78,7 @@
 | 失败项 | 含义 | 处理 |
 | --- | --- | --- |
 | `Config points at this plugin` | 全局配置没指向当前路径（常见于仓库移动后） | 重新运行 `install.ps1`，或改写配置里的路径 |
-| `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 把旧路径改成当前插件目录；确认没有留下重复条目 |
+| `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 重新运行对应 `install.ps1`（会替换同名旧路径），或手动改写路径 |
 | `Server lists enter-newline` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
 | `Server serves the current GUI bundle` | 服务端 bundle 和本地文件不一致 | `Ctrl+R` 或重启 Desktop；确认文件已保存 |
 | `App still has ...` | Desktop 改了内部 DOM 标记 | 更新插件里的选择器，再跑 `tests/test.ps1` |
