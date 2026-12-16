@@ -33,6 +33,19 @@
 `[data-slot="new-session-composer"]` 挂载同一个开关。这个标记变化只影响新会话页，
 会话里的胶囊不受影响。
 
+## msys-shell 的依赖
+
+| 依赖 | 类型 | 风险 | 检查方式 |
+| --- | --- | --- | --- |
+| `ctx.shell.hook("create.before")` | 插件 API | 中 | `verify.ps1` 检查服务端是否加载 `msys-shell` |
+| `ctx.tool.transform` 更新 `shell` 工具说明 | 插件 API | 低（尽力而为） | 插件内 try/catch，失败不影响 shell hook |
+| 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境 |
+| MSYS2 `/etc/profile` + `CHERE_INVOKING` | MSYS2 行为 | 低 | 内置终端由配置 `shell` 启动；非交互 shell 由插件和 `BASH_ENV` 兜底 |
+
+即使插件因为接口变化加载失败，安装脚本写入的全局 `shell` 和后台服务
+`BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` 仍然让 bash 可运行；`verify.ps1`
+的 `Server lists msys-shell` 会失败并提示需要更新插件。
+
 ## 验证记录（历史样本，不要求逐版本补充）
 
 | 日期 | Desktop | CLI | 平台 | 验证内容 | 结果 |
@@ -41,6 +54,7 @@
 | 2026-11-18 | 2.3.2 | 2.3.2 | Windows | install + `verify -Deep` + 22 项行为测试 + 渲染层集成探针 | 通过 |
 | 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 27 项新会话页行为测试 | 通过 |
 | 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
+| 2026-12-16 | 2.5.1 | 2.5.1 | Windows | msys-shell：install + `verify.ps1` + `tests/test.ps1` + 真实 agent shell（bash 5.3 / UCRT64 / gcc） | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 

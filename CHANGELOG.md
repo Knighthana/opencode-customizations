@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — 2026-12-16
+
+### msys-shell
+
+- 新增 `desktop/windows/plugins/msys-shell`：Windows 服务端插件，通过
+  `ctx.shell.hook("create.before")` 将 agent 的 shell 工具强制切到 MSYS2 bash，
+  注入 `MSYSTEM` / `PATH` / `BASH_ENV` / `CHERE_INVOKING`，并更新 shell 工具说明
+  提示模型使用 bash 语法。
+- 安装脚本把插件目录和选项合并进 `opencode.json`，设置全局 `shell`（内置终端）
+  和后台服务环境；修改前记录原 `shell` 与服务环境快照。卸载时恢复原值、移除插件
+  条目、状态文件和安装备份，支持重复安装/卸载。
+- 提供 `verify.ps1` 安装/加载/环境自检，以及 `tests/test.ps1` 安装/回滚隔离测试
+  （使用临时配置目录和 `-NoServiceEnv`，不触碰真实配置和服务）。
+- 文档分工：条目 README 只保留使用说明，shell 解析/插件 hook/回滚状态格式等
+  实现细节记在 `docs/desktop-internals.md`，兼容性依赖记在
+  `docs/compatibility.md`。
+
 ## Unreleased — 2026-12-10
 
 ### 兼容性
