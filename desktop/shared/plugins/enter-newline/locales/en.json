@@ -1,15 +1,10 @@
 {
-  "command.newline": "Enter: insert a newline",
-  "command.newline.description": "Press Enter in the composer to insert a line break",
-  "command.send": "Ctrl+Enter: send the prompt",
-  "command.send.description": "Press Ctrl/Cmd+Enter in the composer to submit",
-  "command.queue": "Alt+Enter: add to queue",
-  "command.queue.description": "Press Alt+Enter in the composer to queue a follow-up",
-  "settings.section": "Enter Newline",
-  "settings.mode.title": "Ctrl+Enter send mode",
-  "settings.mode.description": "How Ctrl+Enter delivers a follow-up message while a turn is running.",
-  "settings.mode.steer": "Interject (steer current turn)",
-  "settings.mode.queue": "Add to queue",
-  "settings.mode.alternate": "Opposite of system follow-up setting",
-  "settings.mode.system": "Follow system setting"
+  "command.newline": "Insert newline",
+  "command.newline.description": "Insert a line break in the composer (default Enter)",
+  "command.steer": "Send as interjection (steer current turn)",
+  "command.steer.description": "While a turn is running, steer the current turn with the follow-up (default Ctrl+Enter)",
+  "command.queue": "Send to queue",
+  "command.queue.description": "While a turn is running, queue the follow-up until the current turn ends (default Alt+Enter)",
+  "command.system": "Send with system setting",
+  "command.system.description": "Send using the system follow-up behaviour setting (unbound by default)"
 }

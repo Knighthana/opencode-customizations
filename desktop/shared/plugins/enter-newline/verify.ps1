@@ -28,10 +28,12 @@ if (Test-Path -LiteralPath $manifest) {
 if (Test-Path -LiteralPath $entry) {
     $code = Read-Utf8Text $entry
     Add-Check 'defines a window half' ($code -match 'defineWindow') ''
-    Add-Check 'binds Enter to newline command' ($code -match 'bind:\s*"enter"' -and $code -match 'InsertText\("\\n"\)') ''
-    Add-Check 'binds Mod+Enter to submit delivery' ($code -match 'bind:\s*"mod\+enter"' -and $code -match 'prompt\.submit') ''
-    Add-Check 'binds Alt+Enter to queue' ($code -match 'bind:\s*"alt\+enter"' -and $code -match 'runDelivery\("queue"\)') ''
-    Add-Check 'exposes Ctrl+Enter send mode setting' ($code -match 'AddSettingsPage' -and $code -match 'ctrlEnterMode') ''
+    Add-Check 'offers newline command with Enter default' ($code -match 'id:\s*"newline"' -and $code -match 'bind:\s*"enter"' -and $code -match 'InsertText\("\\n"\)') ''
+    Add-Check 'offers steer command with Mod+Enter default' ($code -match 'id:\s*"steer"' -and $code -match 'bind:\s*"mod\+enter"' -and $code -match 'runDelivery\("steer"\)') ''
+    Add-Check 'offers queue command with Alt+Enter default' ($code -match 'id:\s*"queue"' -and $code -match 'bind:\s*"alt\+enter"' -and $code -match 'runDelivery\("queue"\)') ''
+    Add-Check 'offers unbound system-default send command' ($code -match 'id:\s*"system"' -and $code -match 'runDelivery\("system"\)') ''
+    Add-Check 'keeps all four functions keyboard-editable' (([regex]::Matches($code, 'editable:\s*true')).Count -ge 4) ''
+    Add-Check 'does not hardcode keys in command titles' (-not ($code -match 'title:\s*tr\("command\.[a-z]+",\s*"[^"]*(Enter|Ctrl|Alt)')) ''
     if ($Deep) {
         Add-Check 'guards IME composition' ($code -match 'Composing\(\)') ''
         Add-Check 'guards composer focus' ($code -match 'Focused\(\)') ''

@@ -6,7 +6,7 @@ OpenCode Desktop 的定制。
 
 | 插件 | 作用 |
 | --- | --- |
-| [`enter-newline`](shared/plugins/enter-newline/README.md) | `Enter` 换行、`Ctrl/Cmd+Enter` 发送 |
+| [`enter-newline`](shared/plugins/enter-newline/README.md) | 可改键的换行、插话发送、加入队列发送、跟随系统发送 |
 | [`net-proxy`](shared/plugins/net-proxy/README.md) | 输入框上方的代理开关 |
 
 `windows/`、`macos/`、`linux/` 目前是空的，只用于将来确实依赖某个系统路径、API 或安装方式的条目。
