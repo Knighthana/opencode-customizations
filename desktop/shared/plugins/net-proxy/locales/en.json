@@ -1,0 +1,13 @@
+{
+  "proxy.title": "Proxy switch",
+  "proxy.toggle": "Proxy switch",
+  "proxy.auto": "Proxy: Auto",
+  "proxy.off": "Proxy: Off",
+  "proxy.on": "Proxy: On",
+  "proxy.interrupted": "Proxy: Down · Direct",
+  "proxy.use": "Use proxy",
+  "proxy.direct": "Direct",
+  "proxy.passive": "Do not manage (auto)",
+  "proxy.command.title": "Proxy switch: on / off / auto",
+  "proxy.command.description": "Toggle the server process proxy mode"
+}

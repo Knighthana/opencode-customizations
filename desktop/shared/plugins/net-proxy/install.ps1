@@ -130,5 +130,5 @@ if ($Uninstall) {
 }
 else {
     Write-Host "net-proxy: registered in $configPath"
-    Write-Host "restart OpenCode Desktop (or run the reload command) to load the plugin."
+    Write-Host "restart OpenCode Desktop, or enable/trust Net Proxy in Settings > Extensions > Plugins."
 }

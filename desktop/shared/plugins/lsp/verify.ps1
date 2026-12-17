@@ -20,7 +20,8 @@ $pluginFile = Join-Path $pluginDir "index.ts"
 $configPath = Join-Path $HOME ".config\opencode\opencode.json"
 $jsoncPath = Join-Path $HOME ".config\opencode\opencode.jsonc"
 $desktopRoot = Join-Path $env:LOCALAPPDATA "Programs\ai.opencode.desktop"
-$cli = Join-Path $desktopRoot "resources\opencode-cli.exe"
+$cli = Join-Path $desktopRoot "opencode-cli.exe"
+if (-not (Test-Path -LiteralPath $cli)) { $cli = Join-Path $desktopRoot "resources\opencode-cli.exe" }
 $logPath = Join-Path $HOME ".local\share\opencode\log\opencode.log"
 
 $checks = New-Object System.Collections.Generic.List[object]
@@ -107,7 +108,7 @@ $listDetail = ""
 if ($cliExists) {
   try {
     $listDetail = (& $cli plugin list 2>&1 | Out-String)
-    $pluginListed = $listDetail -match "(?m)^\s*opencode-lsp\s"
+    $pluginListed = ($listDetail -match [regex]::Escape($pluginPath)) -or ($listDetail -match "(?m)^\s*opencode-lsp\s")
   } catch {
     $listDetail = $_.Exception.Message
   }

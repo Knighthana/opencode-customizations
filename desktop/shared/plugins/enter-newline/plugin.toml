@@ -1,0 +1,15 @@
+id = "enter-newline"
+name = "Enter Newline"
+version = "2.2.0"
+contract = "1.21"
+description = "Enter inserts a newline and Ctrl/Cmd+Enter sends the prompt in OpenCode Desktop."
+authors = ["Knighthana"]
+license = "MIT"
+entry = "init.js"
+
+[[settings_search]]
+id = "enter-newline-submit-mode"
+page = "general"
+title = "Ctrl+Enter 发送方式"
+description = "会话运行中按 Ctrl+Enter 发送后续消息时使用的投递方式。"
+keywords = "enter newline ctrl enter submit steer queue followup 插话 引导 队列"

@@ -1,0 +1,10 @@
+{
+  "directory.button": "更改目录",
+  "directory.help": "将会话移动到另一个工作目录",
+  "directory.command": "更改会话工作目录…",
+  "directory.commandDescription": "将会话移动到另一个目录",
+  "directory.pickTitle": "选择另一个目录以继续此会话",
+  "directory.moved": "会话工作目录已更改",
+  "directory.failed": "移动会话失败",
+  "directory.noSession": "没有打开的会话"
+}

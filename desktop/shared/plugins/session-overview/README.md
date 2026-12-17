@@ -1,0 +1,54 @@
+# session-overview
+
+在 OpenCode Desktop 窗口左上角恢复「任务全览」入口：点击后在一个界面里搜索、打开、切换、改名、归档或删除全部会话。
+
+旧版 OpenCode Desktop 左上角有 `sessions-stack` 图标和 Home 全部会话界面；2.6.1 的 Rune 界面没有保留这个入口。这个插件用 `window.overlay` 槽位把同款图标放回左上角，并用 `AddDialog` 提供「任务全览」面板。
+
+## 安装
+
+要求：
+
+- OpenCode Desktop 2.6.1+（Psychoscript 插件运行时）；
+- Windows PowerShell 5.1（系统自带）或 PowerShell 7+。
+
+在仓库根目录执行：
+
+```powershell
+powershell -File .\desktop\shared\plugins\session-overview\install.ps1
+```
+
+然后在 `Settings > Extensions > Plugins` 里启用 `Session Overview` 并确认信任（需要 `server-write` 能力，用于改名/归档/删除会话），或按 `Ctrl+R` / 重启应用。
+
+## 使用
+
+- 左上角 `sessions-stack` 图标：打开「任务全览」。
+- 快捷键 `Alt+Home`：也可以打开。
+- 面板顶部可以按标题、目录或会话 ID 搜索；按「全部 / 运行中 / 需关注」筛选。
+- 每一行可以直接点开或点「打开」，也可以用「改名 / 归档 / 删除」管理会话。
+- 行首圆点显示状态：运行中、等待权限/回答、出错或空闲。
+
+## 卸载
+
+```powershell
+powershell -File .\desktop\shared\plugins\session-overview\install.ps1 -Uninstall
+```
+
+然后在 `Settings > Extensions > Plugins` 关闭或重启 Desktop。
+
+## 自检
+
+```powershell
+powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
+```
+
+检查 `plugin.toml` / `init.js`、manifest 字段、核心槽位与 API 调用，以及全局配置是否指向本目录。
+
+## 限制
+
+- 依赖 Psychoscript 的 `Sessions`、`Tabs`、`Dialog`、`Server`、`AddSlot`、`AddDialog` API；Desktop 大版本升级后可能需要调整。
+- 列表使用 `Sessions.List({ server: "*" })`，只显示 App 已加载的会话；归档会话是否显示取决于 App 的列表数据。
+- 归档和删除通过服务端 `PATCH/DELETE /api/session/:id` 完成，失败时会弹出错误提示，不会静默假装成功。
+- 依赖 `window.overlay`：Sidebar 布局在标题栏左侧原生图标旁显示图标按钮；顶部标签页布局的标题栏左侧已被原生图标占满，因此在该布局下用任务全览图标替换会话搜索图标的位置（任务全览面板顶部自带会话搜索，搜索功能不会丢失），不占用更新图标或自动化图标。
+- 已在 OpenCode Desktop 2.6.1（Windows）上验证。
+
+实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

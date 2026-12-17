@@ -24,7 +24,8 @@ if (-not (Test-Path -LiteralPath $compat)) {
 . $compat
 
 $pluginDir = $PSScriptRoot
-$pluginFile = Join-Path $pluginDir "gui-experimental.cjs"
+$manifestFile = Join-Path $pluginDir "plugin.toml"
+$entryFile = Join-Path $pluginDir "init.js"
 $configDir = Join-Path $HOME ".config\opencode"
 $configPath = Join-Path $configDir "opencode.json"
 $jsoncPath = Join-Path $configDir "opencode.jsonc"
@@ -54,8 +55,8 @@ function Get-PackageEntry([object]$entry) {
   return $null
 }
 
-if (-not $Uninstall -and -not (Test-Path -LiteralPath $pluginFile)) {
-  throw "plugin file not found: $pluginFile"
+if (-not $Uninstall -and (-not (Test-Path -LiteralPath $manifestFile) -or -not (Test-Path -LiteralPath $entryFile))) {
+  throw "plugin files not found: $pluginDir (need plugin.toml and init.js)"
 }
 
 if (Test-Path -LiteralPath $jsoncPath) {
@@ -185,7 +186,8 @@ if ($Uninstall) {
 }
 
 Write-Host "Next steps:"
-Write-Host "  1. Reload the Desktop window (Ctrl+R), or restart OpenCode Desktop."
+Write-Host "  1. Open Settings > Extensions > Plugins and enable/trust Enter Newline if asked,"
+Write-Host "     or reload/restart OpenCode Desktop."
 Write-Host "  2. Run: powershell -File `"$PSScriptRoot\verify.ps1`" -Deep"
 Write-Host "     (PowerShell 7 users can substitute pwsh.)"
 Write-Host ""

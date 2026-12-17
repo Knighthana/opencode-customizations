@@ -1,0 +1,9 @@
+id = "session-overview"
+name = "Session Overview"
+version = "1.0.0"
+contract = "1.21"
+description = "Restores a task-overview icon and an all-sessions manager interface in OpenCode Desktop."
+authors = ["Knighthana"]
+license = "MIT"
+entry = "init.js"
+capabilities = ["server-write"]

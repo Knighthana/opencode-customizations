@@ -1,0 +1,13 @@
+{
+  "proxy.title": "代理开关",
+  "proxy.toggle": "代理开关",
+  "proxy.auto": "代理: 自动",
+  "proxy.off": "代理: 关",
+  "proxy.on": "代理: 开",
+  "proxy.interrupted": "代理: 中断·直连",
+  "proxy.use": "走代理",
+  "proxy.direct": "直连",
+  "proxy.passive": "不干预（auto）",
+  "proxy.command.title": "代理开关：开 / 关 / 自动",
+  "proxy.command.description": "切换服务进程的代理模式"
+}

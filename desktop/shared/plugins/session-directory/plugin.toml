@@ -1,0 +1,9 @@
+id = "session-directory"
+name = "Session Directory"
+version = "1.0.0"
+contract = "1.21"
+description = "Adds a session header button and command to choose a new working directory for the current session."
+authors = ["Knighthana"]
+license = "MIT"
+entry = "init.js"
+capabilities = ["server-write"]

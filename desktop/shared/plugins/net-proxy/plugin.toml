@@ -1,0 +1,13 @@
+id = "net-proxy"
+name = "Net Proxy"
+version = "2.0.0"
+contract = "1.21"
+description = "Adds a proxy switch above the composer that toggles the server process proxy environment at runtime."
+authors = ["Knighthana"]
+license = "MIT"
+entry = "init.js"
+capabilities = ["server-write"]
+
+[[stores]]
+name = "state"
+scope = "global"

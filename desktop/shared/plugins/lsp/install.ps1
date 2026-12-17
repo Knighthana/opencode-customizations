@@ -104,13 +104,25 @@ for ($i = 0; $i -lt $existing.Count; $i++) {
   }
 }
 
+$pluginLeaf = Split-Path -Leaf (Resolve-Path -LiteralPath $pluginDir).Path
+$removedStale = New-Object System.Collections.Generic.List[string]
+
 $kept = @(
   $existing | Where-Object {
     $value = Get-PackageEntry $_
 
     if ($null -eq $value) { return $true }
+    if ((Normalize-PluginPath $value) -eq $normalizedPlugin) { return $false }
 
-    return (Normalize-PluginPath $value) -ne $normalizedPlugin
+    # Drop an old copy of this plugin left behind after the repository moved.
+    if (($value -match '^(?:[A-Za-z]:[\\/]|\\\\|/)') -and
+      -not (Test-Path -LiteralPath $value) -and
+      ((Split-Path -Leaf $value) -eq $pluginLeaf)) {
+      $removedStale.Add($value) | Out-Null
+      return $false
+    }
+
+    return $true
   }
 )
 

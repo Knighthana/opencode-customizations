@@ -1,0 +1,15 @@
+{
+  "command.newline": "Enter：插入换行",
+  "command.newline.description": "输入框内按 Enter 插入换行",
+  "command.send": "Ctrl+Enter：发送消息",
+  "command.send.description": "在输入框中按 Ctrl/Cmd+Enter 发送提示",
+  "command.queue": "Alt+Enter：加入队列",
+  "command.queue.description": "在输入框中按 Alt+Enter 把后续消息加入队列",
+  "settings.section": "Enter Newline",
+  "settings.mode.title": "Ctrl+Enter 发送方式",
+  "settings.mode.description": "会话运行中按 Ctrl+Enter 发送后续消息时使用的投递方式。",
+  "settings.mode.steer": "插话（引导当前轮次）",
+  "settings.mode.queue": "加入队列",
+  "settings.mode.alternate": "跟随系统设置的反向方式",
+  "settings.mode.system": "跟随系统设置"
+}

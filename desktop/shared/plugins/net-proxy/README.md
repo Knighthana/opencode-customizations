@@ -8,7 +8,7 @@
 
 要求：
 
-- OpenCode Desktop；
+- OpenCode Desktop 2.6.1+（Psychoscript 插件运行时，`plugin.toml` + `init.js` + 服务端 `index.ts`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
 - 一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`。
 
@@ -18,7 +18,7 @@
 powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 ```
 
-脚本会把插件目录的绝对路径加入 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有条目，并在第一次修改前备份为 `opencode.json.bak`。然后按 `Ctrl+R` 重新加载 Desktop，或重启应用。
+脚本会把插件目录的绝对路径加入 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有条目，并在第一次修改前备份为 `opencode.json.bak`。然后在 `Settings > Extensions > Plugins` 里启用 `Net Proxy` 并确认信任（需要 `server-write` 能力），或按 `Ctrl+R` / 重启应用。
 
 这个插件面向 Desktop。CLI/TUI 默认不启用，只有 `OPENCODE_CLIENT=desktop` 时才会生效。
 
@@ -94,18 +94,12 @@ Desktop 升级后如果胶囊消失或插件加载失败：
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 ```
 
-检查内容包括文件是否齐全、全局配置是否指向本目录、服务端是否加载插件、GUI bundle 是否与本地文件一致，以及 `-Deep` 依赖的 `app.asar` 内部标记。全部 `PASS` 说明当前 Desktop 仍然兼容。
-
-新会话页的挂载、模式切换和卸载可以用无头 Chromium 测试：
-
-```powershell
-powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
-```
+检查内容包括 `plugin.toml` / `init.js` / `index.ts` 是否齐全、manifest 字段与能力声明、全局配置是否指向本目录、服务端插件条目、代理状态文件是否合法，以及 `-Deep` 的 ComposerPill/RPC 契约。全部 `PASS` 说明文件与配置完整；界面上的胶囊和菜单还需要实际点一次确认。
 
 ## 限制
 
-- GUI 插件和 RPC 是 experimental API，Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或插件加载失败，不会静默改变网络走向。
-- 新会话页没有官方的胶囊插槽，那里的开关挂在 `[data-slot="new-session-composer"]` 容器里。Desktop 改掉这个标记时，只影响新会话页；会话里的胶囊不受影响，`verify.ps1 -Deep` 会检查该标记。
+- 窗口端使用 Psychoscript 的 `AddComposerPill` / `AddSlot` / `Server.RpcAsync` API，服务端沿用 TypeScript RPC；Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或菜单异常，不会静默改变网络走向。
+- 新会话页使用 `new-session.composer.after` 和 `home.main` 槽位显示同一个开关；Desktop 改掉槽位时只影响新会话页，会话里的胶囊不受影响。`@opencode/ui` 的 `ui.row`/`ui.col` 子节点必须传数组，传成可变参数会出现空菜单。
 - 代理变量作用于服务进程的 `fetch`。使用 WebSocket transport 的 provider 可能不读取这些变量。
 - 切换只影响新请求，正在流式输出的响应不会迁移。
 - 切换到 `proxy` 时会先对上游做一次 1.5 秒 TCP 探测；连不上就按直连运行，胶囊显示 `代理: 中断·直连`。运行中不会自动复检，代理中途挂掉后需要手动切到直连。

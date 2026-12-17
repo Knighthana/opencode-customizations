@@ -1,0 +1,10 @@
+{
+  "directory.button": "Change folder",
+  "directory.help": "Move this session to another working directory",
+  "directory.command": "Change session working directory…",
+  "directory.commandDescription": "Move the session to another folder",
+  "directory.pickTitle": "Choose another folder to continue this session",
+  "directory.moved": "Session working directory changed",
+  "directory.failed": "Could not move session",
+  "directory.noSession": "No session is open"
+}
