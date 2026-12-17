@@ -1,8 +1,6 @@
 # OpenCode Desktop internals（调查笔记）
 
-这份笔记记录做 `enter-newline` 时确认过的 Desktop 结构，方便下次升级后快速定位，
-而不是重新翻一遍 `app.asar`。内容对应 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 /
-2.5.1**，CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1。
+这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
 
 ## 安装位置（Windows）
 
@@ -220,10 +218,40 @@ $env:BUN_BE_BUN = "1"
 `verify.ps1` 不需要解析头部，只做 ASCII 流式搜索；要抽取具体文件时再按上面的
 格式解析。
 
-## 注意
+## msys-shell 与 shell 解析（2.5.1）
 
-- 这些是 2.3.0–2.5.1 的内部实现，不是稳定 API；升级后以实际安装包为准。
-- 不要把个人机器的绝对路径、token、日志内容提交到本仓库。
+- shell 选择分为两层：全局/UI 的 shell 选择（`shell` 配置或 `GET /api/config/shell`
+  的发现列表）和每次 shell 工具执行时的解析。Windows 自动发现顺序是
+  `pwsh` → `powershell` → Git Bash → `COMSPEC/cmd.exe`，只按是否存在过滤；
+  Desktop 下拉列表也只列这些候选，不含 MSYS2/WSL。
+- 服务端插件 API 提供 `ctx.shell.hook("create.before")`，事件字段为
+  `command`、`cwd`、`timeout`、`shell`、`env`，可在执行前修改。`Shell.create`
+  先解析 shell，再触发该 hook，然后按 shell 名称拼参数：`cmd` 用 `/c`，
+  `powershell`/`pwsh` 用 `-NoLogo -NoProfile -NonInteractive -Command`，
+  `zsh` 用 `+o nomatch -c`，其余（包括 bash）用 `-c`。
+- 内置终端走另一条 PTY 创建路径，**不触发** `shell.create.before`；PTY 只
+  读取 `shell` 选择，并对 `bash`/`zsh`/`sh` 等登录 shell 追加 `-l`。因此
+  `msys-shell` 需要安装脚本额外写全局 `shell`。
+- MSYS2 的 `bash -c` 是非登录非交互 shell，不会读 `/etc/profile`，从 Windows
+  进程继承的 PATH 也不含 `/usr/bin`，所以单独把 `shell` 指向 `bash.exe` 时连
+  `ls` 都找不到。`msys-shell` 的插件 hook 会在每次 `shell` 工具执行时补 PATH
+  和 `MSYSTEM`；后台服务的 `BASH_ENV` 指向插件目录的 `bash-env.sh` 作为兜底
+  （命令插值、插件加载失败时仍可用）。
+- 登录终端由 MSYS2 `/etc/profile` 初始化；其中 `/etc/profile.d/000-msys2.sh`
+  在未设置 `CHERE_INVOKING` 时会 `cd "$HOME"`。所以服务环境设置了
+  `CHERE_INVOKING=1`，让内置终端留在 OpenCode 传入的工作目录；`MSYSTEM`
+  决定 `/etc/profile` 选择哪个工具链（默认按 UCRT64 设置）。
+- 后台服务环境保存在 `%USERPROFILE%\.config\opencode\service.json` 的 `env`
+  字段，由 `opencode-cli.exe service set/unset env <key> <value>` 管理。该命令
+  先停止正在运行的后台服务再写入配置，Desktop 之后重新拉起服务；因此要在
+  OpenCode 之外的普通终端执行，否则安装脚本自身会随服务被杀掉。
+- `msys-shell` 安装脚本把插件以对象条目写入 `plugins`（选项 `bash`、
+  `msystem`、`envScript`），同时写 `shell`；修改前把原 `shell` 和服务环境三个
+  键的 `{ present, value }` 记到 `%USERPROFILE%\.config\opencode\msys-shell.state.json`，
+  并把原配置备份为 `opencode.json.msys-shell.bak`。卸载按该快照恢复/删除配置和
+  unset 服务环境，再移除状态文件和备份。重装复用已有快照，保证回滚仍回到最初状态。
+- 插件的 `ctx.tool.transform` 更新 `shell` 工具说明（best-effort）；即使这一步
+  或整个插件在升级后失效，`shell` 配置和服务环境仍能让 bash 工作。
 
 ## OpenCode Desktop 2.6.1（Rune）调查笔记
 
@@ -238,3 +266,8 @@ $env:BUN_BE_BUN = "1"
 - 新 Rune 设置存于 SQLite `state` 表的 `opencode.global.dat` / `settings.v3`；`navigation.mode` 支持 `tabs`（顶部标签页）与 `sessions`（侧边栏会话列表）。
 - 后续消息（插话）投递：系统 `Settings > General > 后续消息行为`（`followUpBehavior`）只控制默认的 `引导 / 加入队列`；命令表里有 `prompt.submit`、`prompt.submit.alternate`（与系统默认相反）、`prompt.submit.first` 等，但快捷键页不单独列出这些 prompt 提交命令。`enter-newline` 用 `Composer.Delivery()` 判断当前默认投递，再决定调用 `prompt.submit` 还是 `prompt.submit.alternate`。
 - 插件命令可改键：`CommandsService` 只有 `Run(commandId, input?)` 和 `Keybind(commandId)`（只读有效键位），没有写键位 API。通过 `AddCommand`（`section: "prompt"`、`editable: true`）发布的插件命令会自动出现在 `Settings > Shortcuts（快捷键） > 提示` 分组，按功能名列出有效键位，点击后可录制新按键或「解除绑定」。用户覆盖值存在 SQLite `state` 的 `settings.v3` → `keybinds`（命令 id 形如 `<plugin>.<id>`，初始为 `{}`）。`hidden: true` 只隐藏命令面板条目，不影响快捷键页展示；没有 `bind` 的命令也会以「未设置」列出。`enter-newline` 2.3.0 据此提供四个可改键功能（插入换行 / 插话发送 / 加入队列发送 / 跟随系统设置发送），命令标题不写死键名。
+
+## 注意
+
+- 这些是 2.3.0–2.6.1 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
+- 不要把个人机器的绝对路径、token、日志内容提交到本仓库。

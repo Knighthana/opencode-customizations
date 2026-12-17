@@ -7,8 +7,9 @@
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。
 - **session-directory**：在会话标题栏加「更改目录」按钮（快捷键 `Ctrl+Shift+D`），通过原生目录选择器和 `/api/session/:id/move` 把当前会话移动到另一个目录；原项目目录消失时也能用。
+- **msys-shell**（Windows）：让 agent 的 shell 工具和内置终端使用 MSYS2 bash，并可一键安装、回滚。
 
-五个插件可以单独安装，也可以一起装。OpenCode Desktop 2.6.1 起使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
+六个插件可以单独安装，也可以一起装。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
 
 ## 我该装哪个？
 
@@ -20,6 +21,9 @@
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
 | 想要编辑器里的红波浪线、补全和跳转面板 | 这个仓库没有，需要 IDE |
+| 想在窗口左上角集中搜索、打开、改名、归档或删除全部会话 | `session-overview` |
+| 原项目目录被删除或移动后，想把当前会话换到另一个目录 | `session-directory` |
+| Windows 上想让 agent 用 MSYS2 bash 而不是 PowerShell，并且要求可卸载回滚 | `msys-shell` |
 
 ## 安装
 
@@ -29,7 +33,8 @@
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+（二选一）；
 - 不需要 Node/npm，没有构建步骤；
 - `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`；
-- `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用。
+- `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用；
+- `msys-shell` 仅限 Windows，需要已安装 MSYS2；安装/卸载必须在普通终端里运行，不要在 OpenCode 内置终端或 shell 工具里运行（安装/卸载会重启后台服务）。
 
 在仓库根目录执行：
 
@@ -48,13 +53,16 @@ powershell -File .\desktop\shared\plugins\session-overview\install.ps1
 
 # 会话标题栏「更改目录」按钮
 powershell -File .\desktop\shared\plugins\session-directory\install.ps1
+
+# Windows：agent shell 和内置终端改用 MSYS2 bash
+powershell -File .\desktop\windows\plugins\msys-shell\install.ps1
 ```
 
-装完在 Desktop 窗口按 `Ctrl+R`，或者重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
+`msys-shell` 找不到 MSYS2 时用 `-BashPath "<msys2>\usr\bin\bash.exe"` 指定位置。装完在 Desktop 窗口按 `Ctrl+R`，或者重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
 
-OpenCode Desktop 2.6.1+ 的 Psychoscript 插件带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
+OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
 
-安装脚本会把插件目录的绝对路径合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在第一次修改前备份为 `opencode.json.bak`。
+安装脚本会把插件条目合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在修改前备份原配置（例如 `opencode.json.bak` 或插件专用的备份文件）。
 
 > 因为记录的是绝对路径，移动或重命名仓库后需要重新运行对应插件的 `install.ps1`，或直接改写 `opencode.json` 里的旧路径。否则插件列表里可能仍有条目，但功能不会生效；`verify.ps1 -Deep` 会指出不存在的路径。
 
@@ -105,46 +113,31 @@ OpenCode Desktop 的模型请求、WebFetch、WebSearch 都发在同一个服务
 
 ## opencode-lsp
 
-OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但不会运行语言服务器、不暴露 LSP 工具、也不产生 LSP 诊断。这个插件在 V2 的插件运行时里启动服务器，并向 agent 暴露：
+给 OpenCode V2 的 agent 补回 LSP 工具和编辑后自动诊断。插件默认关闭，确认信任当前项目和配置后，在全局配置里加 `"lsp": true` 启用。它恢复的是 agent 侧的能力，不提供 Desktop 编辑器的红波浪线、补全或跳转面板。
 
-- `lsp_diagnostics`、`lsp_workspace_diagnostics`
-- `lsp_hover`、`lsp_definition`、`lsp_references`
-- `lsp_symbols`、`lsp_rename`、`lsp_code_actions`
-- `lsp_servers`、`lsp_config`、`lsp_restart`
+完整说明、启用方式和已知限制见 [`lsp/README.md`](desktop/shared/plugins/lsp/README.md)。
 
-`edit` / `write` / `patch` 成功后，它还会把 error/warning 诊断附加到工具结果，方便 agent 立刻修正。
+## session-overview
 
-它恢复的是 **agent 侧** 的 LSP 能力，不是 Desktop 编辑器的红波浪线、补全或跳转面板。语言服务器本身不内置：npm 上的服务器会通过 OpenCode 自带的 Bun 按需下载；Go、Rust、C/C++ 等原生服务器需要系统里已有对应工具链。
+在窗口左上角恢复「任务全览」入口：点击图标或按 `Alt+Home`，在一个面板里搜索、打开、改名、归档或删除全部会话。
 
-安装：
+完整说明和界面限制见 [`session-overview/README.md`](desktop/shared/plugins/session-overview/README.md)。
 
-```powershell
-powershell -File .\desktop\shared\plugins\lsp\install.ps1
-```
+## session-directory
 
-LSP 服务器是可执行程序，可能被用来执行恶意代码，所以插件**默认关闭**。确认信任当前项目和配置后，在全局配置里显式打开：
+在会话标题栏加「更改目录」按钮，也可以按 `Ctrl+Shift+D`，通过系统目录选择器把当前会话移动到新目录；原项目目录消失后也能用。
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "lsp": true
-}
-```
+完整说明和限制见 [`session-directory/README.md`](desktop/shared/plugins/session-directory/README.md)。
 
-关闭用 `"lsp": false`。项目级 `lsp` 字段默认不能开启 LSP 或注入服务器命令；需要显式设置 `allowProjectConfig: true`。
+## msys-shell
 
-自检和测试：
+Windows 上让 agent 的 shell 工具和内置终端使用 MSYS2 bash。安装时记录原来的 shell 配置和后台服务环境，卸载时恢复。
 
-```powershell
-powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
-powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
-```
-
-完整说明、配置项和已知限制见 [`lsp/README.md`](desktop/shared/plugins/lsp/README.md)。
+详细参数和限制见 [`msys-shell/README.md`](desktop/windows/plugins/msys-shell/README.md)。
 
 ## Desktop 升级后
 
-插件依赖 OpenCode Desktop 的 experimental GUI API 和少量内部 DOM 标记。Desktop 升级后如果功能恢复默认，或者代理胶囊消失，跑一次自检：
+插件依赖 OpenCode Desktop 的 Psychoscript / 服务端插件 API（不同版本的内部接口可能变化）。Desktop 升级后如果功能恢复默认、代理胶囊消失，或某个插件不再生效，跑一次自检：
 
 ```powershell
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
@@ -152,12 +145,14 @@ powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
+powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 ```
 
-全部 `PASS` 说明当前版本仍然兼容。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试针对 Electron DOM 版本，OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试：
+全部 `PASS` 说明当前版本仍然兼容。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试针对 Electron DOM 版本，OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
 
 ```powershell
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
+powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ```
 
 ## 卸载
@@ -168,9 +163,10 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\lsp\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\session-overview\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\session-directory\install.ps1 -Uninstall
+powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -Uninstall
 ```
 
-然后按 `Ctrl+R` 或重启 Desktop。
+然后按 `Ctrl+R` 或重启 Desktop。`msys-shell` 会按安装时保存的快照恢复之前的 `shell` 和服务环境。
 
 每个插件目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
 

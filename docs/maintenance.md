@@ -97,12 +97,15 @@ powershell -File .\tools\check-public.ps1
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
-
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
+powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 
 # opencode-lsp 协议与真实语言服务器测试
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
+
+# msys-shell 安装/回滚隔离测试
+powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ```
 
 `verify` 检查插件文件、manifest、全局配置、关键 API 调用；涉及服务端的插件还会查询服务端日志和插件条目。报错时先看它打印的版本和失败项，再对照 [`compatibility.md`](compatibility.md)。

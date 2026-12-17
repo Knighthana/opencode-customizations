@@ -3,19 +3,15 @@
 ## 兼容性怎么判定
 
 这个仓库不维护“支持版本白名单”。插件真正依赖的是少量可检查的结构，而不是某个
-版本号：
+版本号。Desktop 2.6.1 起，窗口端插件使用 Psychoscript，服务端插件继续使用
+TypeScript 插件 API：
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
-| `@opencode/plugin/gui` `./gui-experimental` | experimental API | 中 | `opencode-cli api get "/api/plugin/gui?id=enter-newline"` 有返回 |
-| `Command.bind` / `editable` / `scope` / `run()` 返回 `false` | 插件 API | 中 | 行为测试（`tests/test.ps1`） |
-| `data-component="composer"` | App 内部 DOM | 中 | `verify.ps1 -Deep` 扫描 `app.asar` |
-| `data-component="composer-editor"` | App 内部 DOM | 中 | 同上 |
-| `data-suggestion-id` | App 内部 DOM | 中 | 同上 |
-| `document.execCommand("insertLineBreak")` | 浏览器 API（deprecated，Chromium 仍支持） | 低 | 同上 |
-| 表单 `requestSubmit()` | 标准 Web API | 低 | 行为测试 |
-| `@opencode/plugin` `Plugin.define` / `ctx.tool.transform` | 插件 API | 中 | `opencode-lsp` 的 `verify.ps1` 和 `tests/run.ps1` |
-| `ctx.tool.hook("execute.after")` | 插件 API | 中 | `opencode-lsp` 的 fake server 测试 |
+| `plugin.toml` + `init.js`（Psychoscript contract 1.21） | 插件 API | 中 | 各 Psychoscript 插件 `verify.ps1 -Deep` |
+| `AddCommand` / `AddComposerPill` / `AddSlot` / `AddDialog` / `Sessions` / `Composer` / `Workspace.PickDirectoryAsync` / `Server.RpcAsync` / `Server.RequestAsync` | Psychoscript API | 中 | `verify.ps1 -Deep` 检查关键 API 调用 + 实际界面验证 |
+| `@opencode/plugin` `Plugin.define` / `ctx.tool.transform` / `ctx.tool.hook("execute.after")` | 服务端插件 API | 中 | `opencode-lsp` 的 `verify.ps1` 和 `tests/run.ps1` |
+| `ctx.shell.hook("create.before")` / `ctx.tool.transform` | 服务端插件 API | 中 | `msys-shell` 的 `verify.ps1` 和 `tests/test.ps1` |
 | `ctx.tool.namespace` / `options.codemode` | 插件 API | 中 | `opencode-lsp` 的测试与真实会话 |
 | 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
 | `BUN_BE_BUN=1` / `opencode-cli.exe x` | OpenCode 内置 Bun 行为 | 中 | `opencode-lsp` 的真实 TS/JSON integration 测试 |
@@ -24,21 +20,34 @@
 所以 Desktop 更新后不需要回来改版本表，只需要（想确认时）跑一次自检。
 
 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯。
-`enter-newline` 的 `-Deep` 检查 `app.asar` 内部标记；`opencode-lsp` 的 `-Deep`
-检查服务端插件加载、测试入口和协议 fixture 是否齐全。
+Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 检查安装状态、插件加载和服务环境。
+
+### Electron 阶段（Desktop 2.5.1 及以前）
+
+旧版 Electron GUI 插件依赖 `@opencode/plugin/gui` 的 `./gui-experimental`、`Command.bind` / `editable` / `scope` / `run()` 返回 `false`，以及 `data-component="composer"`、`data-component="composer-editor"`、`data-suggestion-id`、`document.execCommand("insertLineBreak")`、表单 `requestSubmit()` 等 DOM/浏览器行为。Desktop 2.6.1 起旧的 `gui-experimental.cjs` 不再加载；这些依赖只保留作历史兼容记录，当前迁移说明见文末 2.6.1 节。
 
 ## net-proxy 的依赖
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
-| `ComposerPill` / `Style` / `Command` | 插件 API（experimental） | 中 | `verify.ps1 -Deep` + GUI bundle 一致性 |
-| `@opencode/plugin/rpc` | 插件 API（experimental） | 中 | 服务端 `plugin list` + bundle 一致性 |
-| `data-slot="new-session-composer"` | App 内部 DOM | 中 | `verify.ps1 -Deep`；`tests/test.ps1` 覆盖挂载和卸载 |
+| `AddComposerPill` / `AddSlot`（`new-session.composer.after`、`home.main`）/ `Command` | Psychoscript API | 中 | `verify.ps1 -Deep` + 实际界面验证 |
+| `Server.RpcAsync("net-proxy", ...)` + 服务端 `index.ts` RPC | Psychoscript / 服务端插件 API | 中 | 服务端 `plugin list` / 日志 + 实际切换 |
 | 服务进程的 `fetch` 读取 `HTTP(S)_PROXY` | OpenCode 服务端行为 | 中 | 手动切换后观察出口；没有自动化测试 |
 
-`ComposerPill` 只渲染在会话的输入框上方，新会话页没有这个插槽；那里改用
-`[data-slot="new-session-composer"]` 挂载同一个开关。这个标记变化只影响新会话页，
-会话里的胶囊不受影响。
+Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.1 及以前）使用的 `ComposerPill` / `Style` / `Command` 和 `data-slot="new-session-composer"` DOM 挂载不再使用，只保留作历史记录。
+
+## msys-shell 的依赖
+
+| 依赖 | 类型 | 风险 | 检查方式 |
+| --- | --- | --- | --- |
+| `ctx.shell.hook("create.before")` | 插件 API | 中 | `verify.ps1` 检查服务端是否加载 `msys-shell` |
+| `ctx.tool.transform` 更新 `shell` 工具说明 | 插件 API | 低（尽力而为） | 插件内 try/catch，失败不影响 shell hook |
+| 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境 |
+| MSYS2 `/etc/profile` + `CHERE_INVOKING` | MSYS2 行为 | 低 | 内置终端由配置 `shell` 启动；非交互 shell 由插件和 `BASH_ENV` 兜底 |
+
+即使插件因为接口变化加载失败，安装脚本写入的全局 `shell` 和后台服务
+`BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` 仍然让 bash 可运行；`verify.ps1`
+的 `Server lists msys-shell` 会失败并提示需要更新插件。
 
 ## 验证记录（历史样本，不要求逐版本补充）
 
@@ -46,9 +55,10 @@
 | --- | --- | --- | --- | --- | --- |
 | 2026-11-18 | 2.3.0 | 2.3.0 | Windows | install + `verify -Deep` + 行为测试 | 通过 |
 | 2026-11-18 | 2.3.2 | 2.3.2 | Windows | install + `verify -Deep` + 22 项行为测试 + 渲染层集成探针 | 通过 |
+| 2026-12-02 | 2.4.3 | 2.4.3 | Windows | `opencode-lsp` install + `verify -Deep` + 6 组测试 + 真实 TS/JSON 服务器 | 通过 |
 | 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 27 项新会话页行为测试 | 通过 |
 | 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
-| 2026-12-02 | 2.4.3 | 2.4.3 | Windows | `opencode-lsp` install + `verify -Deep` + 6 组测试 + 真实 TS/JSON 服务器 | 通过 |
+| 2026-12-16 | 2.5.1 | 2.5.1 | Windows | msys-shell：install + `verify.ps1` + `tests/test.ps1` + 真实 agent shell（bash 5.3 / UCRT64 / gcc） | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -87,17 +97,21 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 
 ## Desktop 升级后的流程
 
-1. 先正常使用一次；如果按键行为正确，通常不需要动作。
+1. 先正常使用一次；如果功能正常，通常不需要动作。
 2. 想确认就跑（5.1 和 7+ 都可以）：
 
    ```powershell
    powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
-   powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
    powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
-   powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
    powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
+   powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
+   powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
+   powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
    powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
+   powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
    ```
+
+   旧版 Electron 插件（2.5.1 及以前）的无头浏览器行为测试 `tests/test.ps1` 不属于当前 2.6.1 流程；Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证。
 
 3. 按结果处理：
 
@@ -105,22 +119,20 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 | --- | --- | --- |
 | `Config points at this plugin` | 全局配置没指向当前路径（常见于仓库移动后） | 重新运行 `install.ps1`，或改写配置里的路径 |
 | `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 重新运行对应 `install.ps1`（会替换同名旧路径），或手动改写路径 |
-| `Server lists enter-newline` / `Server lists opencode-lsp` / `Server lists net-proxy` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
-| `Server serves the current GUI bundle` | 服务端 bundle 和本地文件不一致 | `Ctrl+R` 或重启 Desktop；确认文件已保存 |
-| `App still has ...` | Desktop 改了内部 DOM 标记 | 更新插件里的选择器，再跑 `tests/test.ps1` |
+| `Server lists enter-newline` / `Server lists opencode-lsp` / `Server lists net-proxy` / `Server lists msys-shell` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
 | `opencode-lsp` 测试里的 `protocol` / `config` 失败 | LSP 插件 API 或配置语义变了 | 对照官方插件文档和 LSP 3.17 metaModel 更新测试 |
-| 插件完全不在 `Settings > Extensions > Plugins` | GUI API 或加载方式变化 | 对照最新 GUI 插件文档 |
+| 插件完全不在 `Settings > Extensions > Plugins` | Psychoscript 插件加载方式或 manifest/API 变化 | 对照最新 Psychoscript 文档检查 `plugin.toml` / `init.js` |
+| 对话框/菜单空白 | `ui.row` / `ui.col` / `ui.box` 的 children 传成了可变参数 | 改为传入 children 数组 |
 
-4. 改完插件后重新跑测试和自检。
+4. 改完插件后重新跑相关测试和自检。行为测试和更多排查步骤见各插件 README。
 
 ## 兼容性策略
 
-- 插件只依赖少量、可检查的内部标记，并在 `run()` 里做防御性判断：
-  条件不满足就返回 `false`，把按键交还给 App；
+- 插件只依赖少量、可检查的内部结构，并对缺失的 API/槽位做防御性判断：条件不满足就放弃处理，把按键或操作交还给 App；
 - 加载失败时 App 只失去这个插件的贡献，不会启动失败；
 - 版本号只作为诊断信息，不作为放行条件；
 - LSP 服务器启动失败、超时或没有安装时，只跳过诊断，不影响编辑和其他工具；
-- 如果 GUI 插件 API 发生破坏性变化，优先按官方文档迁移，而不是继续依赖旧接口。
+- 如果插件 API 发生破坏性变化，优先按官方文档迁移，而不是继续依赖旧接口。
 
 ## OpenCode Desktop 2.6.1 的变化（Rune / Psychoscript）
 
