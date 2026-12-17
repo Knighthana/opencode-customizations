@@ -30,6 +30,7 @@ if (Test-Path -LiteralPath $entry) {
     Add-Check 'adds overview dialog' ($code -match 'AddDialog') ''
     Add-Check 'adds top-left slot' ($code -match 'AddSlot' -and $code -match 'window\.overlay') ''
     Add-Check 'adds fallback command' ($code -match 'AddCommand') ''
+    Add-Check 'keeps native cursor (no custom cursor)' (-not ($code -match 'cursor\s*:')) ''
 }
 
 $configured = $false

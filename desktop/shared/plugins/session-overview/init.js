@@ -343,7 +343,6 @@ module.exports = plugin.defineWindow((ctx) => {
           role: "button",
           label: tr("overview.title", "任务全览"),
           help: tr("overview.title", "任务全览"),
-          cursor: "pointer",
           hover: "surface-hover",
           press: "surface-press",
           onPress: open,
