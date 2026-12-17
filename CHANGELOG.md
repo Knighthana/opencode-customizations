@@ -68,6 +68,26 @@
 - 精简 `enter-newline` 和 `net-proxy` 的 README，实现细节仍留在
   `docs/desktop-internals.md`。
 
+## opencode-lsp 1.0.0 — 2026-12-02
+
+- 新增 V2 LSP 服务端插件：读取 V1/V2 的 `lsp` 配置（或插件 options），启动
+  `typescript`、`pyright`、`gopls`、`rust-analyzer`、`clangd` 等内置服务器。
+- 注册 `lsp_*` 工具：诊断、工作区诊断、hover、定义、引用、符号、重命名预览、
+  code actions、服务器列表/配置/重启。
+- 通过 `tool.execute.after` 在 `edit`/`write`/`patch` 成功后注入 error/warning
+  诊断，不阻断编辑。
+- LSP 默认关闭：语言服务器是任意可执行程序，需要全局 `lsp: true` 或插件
+  `options.enabled: true` 才启动。项目级 `lsp` 配置默认不能添加/覆盖命令，
+  需要显式 `allowProjectConfig: true`。
+- 提供 `install.ps1`、`verify.ps1`、`tests/fake-lsp.ps1` 自检。
+- 安装/自检/测试脚本支持 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异放在
+  `_compat.ps1`。
+- 测试来源：Microsoft LSP 3.17 metaModel、Neovim fake LSP 场景、
+  `typescript-language-server` test-data；`tests/run.ps1` 覆盖协议、配置、
+  fake server、真实 TS/JSON 服务器共 6 组。
+- 在 OpenCode Desktop 2.4.3 / opencode CLI 2.4.3（Windows）上验证；真实
+  `typescript-language-server` 走通诊断、hover、定义、引用、符号、rename。
+
 ## Unreleased — 2026-11-18
 
 ### net-proxy
