@@ -63,26 +63,27 @@
 - [ ] 能自动测试的行为放进 `tests/`。
 - [ ] Windows 脚本同时支持系统自带的 PowerShell 5.1 和 PowerShell 7+；宿主差异放进条目内的 `_compat.ps1`。
 - [ ] 在所属目录的 README 和根 README 里登记。
-- [ ] 在 `CHANGELOG.md` 记录变更。
+- [ ] 在 `CHANGELOG.md` 记录变更，并在 `docs/requirements.md` 增改对应需求（每段只允许一个「应」）。
 - [ ] 提交前跑 `tools/check-public.ps1`。
 
 ## 兼容性策略
 
-仓库不维护“支持版本白名单”。版本号不是契约，插件真正依赖的是可检查的结构：
+仓库不维护“支持版本白名单”。版本号不是契约，插件真正依赖的是可检查的结构。OpenCode Desktop 2.6.1+ 使用 Rune / Psychoscript 插件：
 
-- GUI 插件 API（`@opencode/plugin/gui`，目前是 experimental）；
-- `/api/plugin/gui` 端点；
-- 输入框内部 DOM 标记，例如 `data-component="composer"`、`data-component="composer-editor"`、`data-suggestion-id`。
+- Psychoscript 窗口半：`plugin.toml`（`id` / `name` / `version` / `contract` / `entry` / `capabilities`）+ `init.js`（`require("@opencode/plugin")` 的 `defineWindow` 和 `require("@opencode/ui")`）；
+- `AddCommand`、`AddComposerPill`、`AddSlot`、`AddDialog`、`AddPopover`、`Sessions`、`Composer`、`Server.RpcAsync` 等契约；
+- 服务端 TypeScript 插件入口（`index.ts`）和 `/api/session/:id/move`、`/api/rpc/...` 等接口；
+- 旧版 Electron 插件（`@opencode/plugin/gui`、`gui-experimental.cjs`、`app.asar` DOM 标记）只作为 2.5.1 及以前的历史兼容记录保留在文档中，不再用于新增插件。
 
-`verify.ps1 -Deep` 直接检查这些结构。全绿即兼容；历史验证样本记录在 [`compatibility.md`](compatibility.md)，不需要每出一个 Desktop 版本就回来改表。
+`verify.ps1 -Deep` 检查这些文件和接口结构。全绿即表示文件与配置完整；历史验证样本记录在 [`compatibility.md`](compatibility.md)，不需要每出一个 Desktop 版本就回来改表。
 
 Desktop 升级后的处理顺序：
 
 1. 先正常使用一次。行为正确就通常不需要动作。
 2. 想确认或功能异常时，跑对应条目的 `verify.ps1 -Deep` 和行为测试。
-3. 如果 `App still has ...` 失败，说明内部 DOM 标记变了：更新插件里的选择器，跑行为测试，再跑自检。
-4. 如果插件完全不在 `Settings > Extensions > Plugins`，说明 GUI 插件加载方式变了，按最新官方文档迁移。
-5. 优先用官方插件 API，不要直接修改 `app.asar`。字节补丁每次 Desktop 更新都要重新定位。
+3. 如果 `verify.ps1 -Deep` 报文件、配置或 API 缺失，按 [`compatibility.md`](compatibility.md) 的 2.6.1 节检查 `plugin.toml` / `init.js`、槽位和客户端 API；对话框/菜单空白通常先检查 `ui.row/col/box` 的子节点是否传成了数组。
+4. 如果插件完全不在 `Settings > Extensions > Plugins`，说明 Psychoscript 插件加载方式变了，按最新官方文档迁移。
+5. 优先用官方插件 API（当前是 Psychoscript 的 `plugin.toml` + `init.js`），不要直接修改安装包或旧 `app.asar`。
 
 插件失效时应该只失去自己的功能，不能让 Desktop 无法启动。`run()` 里条件不满足就返回 `false`，把按键或操作交还给 App。
 
@@ -97,15 +98,14 @@ powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 
-# 行为测试（需要 Chrome 或 Edge）
-powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
-powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
+powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
+powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 
 # opencode-lsp 协议与真实语言服务器测试
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 ```
 
-`verify` 会通过内置 CLI 查询服务端状态和 GUI bundle，运行时尽量让 Desktop 处于运行状态。报错时先看它打印的版本和失败项，再对照 [`compatibility.md`](compatibility.md)。
+`verify` 检查插件文件、manifest、全局配置、关键 API 调用；涉及服务端的插件还会查询服务端日志和插件条目。报错时先看它打印的版本和失败项，再对照 [`compatibility.md`](compatibility.md)。
 
 ## 文档地图
 
@@ -114,5 +114,6 @@ powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 | [根 README](../README.md) | 使用者入口：功能、安装、使用、限制 |
 | 各条目 README | 单个插件的完整用法和限制 |
 | [`compatibility.md`](compatibility.md) | 兼容性怎么判定、历史验证记录、升级后的排查流程 |
-| [`desktop-internals.md`](desktop-internals.md) | `app.asar`、GUI 插件加载、composer DOM、设置存储等调查笔记 |
+| [`desktop-internals.md`](desktop-internals.md) | `app.asar` / Rune DLL、GUI/Psychoscript 插件加载、composer DOM、设置存储等调查笔记 |
+| [`requirements.md`](requirements.md) | 功能需求基线，每段用唯一一个「应」描述一条需求 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | 版本变更 |

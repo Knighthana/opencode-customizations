@@ -5,8 +5,10 @@
 - **enter-newline**：让 `Enter` 换行、`Ctrl/Cmd+Enter` 发送。写长 prompt 时不再一按回车就发出去。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
+- **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。
+- **session-directory**：在会话标题栏加「更改目录」按钮（快捷键 `Ctrl+Shift+D`），通过原生目录选择器和 `/api/session/:id/move` 把当前会话移动到另一个目录；原项目目录消失时也能用。
 
-三个插件可以单独安装，也可以一起装。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
+五个插件可以单独安装，也可以一起装。OpenCode Desktop 2.6.1 起使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
 
 ## 我该装哪个？
 
@@ -40,9 +42,17 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
 # V2 的 LSP 工具与编辑后自动诊断
 powershell -File .\desktop\shared\plugins\lsp\install.ps1
+
+# 左上角「任务全览」图标和全部会话管理界面
+powershell -File .\desktop\shared\plugins\session-overview\install.ps1
+
+# 会话标题栏「更改目录」按钮
+powershell -File .\desktop\shared\plugins\session-directory\install.ps1
 ```
 
 装完在 Desktop 窗口按 `Ctrl+R`，或者重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
+
+OpenCode Desktop 2.6.1+ 的 Psychoscript 插件带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
 
 安装脚本会把插件目录的绝对路径合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在第一次修改前备份为 `opencode.json.bak`。
 
@@ -140,12 +150,13 @@ powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
+powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
+powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 ```
 
-全部 `PASS` 说明当前版本仍然兼容。插件失效时只会失去对应功能，不会让 Desktop 无法启动。`enter-newline` 还有一套无头浏览器的行为测试，`opencode-lsp` 有协议和真实语言服务器的测试：
+全部 `PASS` 说明当前版本仍然兼容。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试针对 Electron DOM 版本，OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试：
 
 ```powershell
-powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 ```
 
@@ -155,13 +166,15 @@ powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 powershell -File .\desktop\shared\plugins\enter-newline\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\net-proxy\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\lsp\install.ps1 -Uninstall
+powershell -File .\desktop\shared\plugins\session-overview\install.ps1 -Uninstall
+powershell -File .\desktop\shared\plugins\session-directory\install.ps1 -Uninstall
 ```
 
 然后按 `Ctrl+R` 或重启 Desktop。
 
 每个插件目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
 
-要新增或修改条目，见 [`docs/maintenance.md`](docs/maintenance.md)。
+功能需求基线见 [`docs/requirements.md`](docs/requirements.md)。要新增或修改条目，见 [`docs/maintenance.md`](docs/maintenance.md)。
 
 ## License
 

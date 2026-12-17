@@ -121,3 +121,14 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 版本号只作为诊断信息，不作为放行条件；
 - LSP 服务器启动失败、超时或没有安装时，只跳过诊断，不影响编辑和其他工具；
 - 如果 GUI 插件 API 发生破坏性变化，优先按官方文档迁移，而不是继续依赖旧接口。
+
+## OpenCode Desktop 2.6.1 的变化（Rune / Psychoscript）
+
+- Desktop 2.6.1 用原生 Rune 运行时替换了 Electron 渲染层；服务端仍是 OpenCode CLI 2.6.1，旧的 TypeScript 服务端插件（`opencode-lsp`、`net-proxy` 的 `index.ts`）继续加载。
+- 旧 GUI bundle `gui-experimental.cjs` 会报 `legacy Electron .cjs GUI bundle is no longer supported; migrate to Psychoscript plugin.toml`，必须迁移为插件目录中的 `plugin.toml` + `init.js`（`module.exports = plugin.defineWindow(...)`）。
+- Psychoscript 插件 API（contract 1.21）类型声明、插件 manifest schema 和内置插件源码都嵌入在 `opencode-desktop.dll` 中，可以用 `strings`/自定义脚本检索。
+- `@opencode/ui` 的 `ui.row`/`ui.col`/`ui.box` 的 children 参数是**数组**：`ui.row(props, [child1, child2])`。传成可变参数会得到空白对话框/菜单且不一定抛错。
+- 本地 Psychoscript 插件首次启用或文件内容变化后，需要在 `Settings > Extensions > Plugins` 确认信任并启用；`capabilities = ["server-write"]` 的插件会列为需要批准的能力。
+- 新 GUI 插件没有 `app.asar` 或 DOM 标记可查；`verify.ps1` 检查 `plugin.toml`/`init.js`、配置路径、关键 API 调用和服务端日志。
+- 原生 2.6.1 仍保留「会话位置不可用 → 选择目录」恢复提示和 `/api/session/:id/move`；`session-directory` 额外提供常驻的会话标题栏按钮与命令入口。
+- 原生 2.6.1 设置里 `navigation.mode = "sessions"` 可在左侧栏列出最近会话；`session-overview` 恢复旧版左上角「任务全览 / 首页」图标与完整会话管理面板。
