@@ -2,7 +2,7 @@
 
 给 OpenCode Desktop 补上几个原生没有的功能：
 
-- **enter-newline**：让 `Enter` 换行、`Ctrl/Cmd+Enter` 发送。写长 prompt 时不再一按回车就发出去。
+- **enter-newline**：让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话、`Alt+Enter` 加入队列；四个功能都能在系统快捷键页自由改键。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。
@@ -66,14 +66,14 @@ OpenCode Desktop 默认是 `Enter` 发送、`Shift+Enter` 换行，而且这个�
 
 | 按键 | 安装后 |
 | --- | --- |
-| `Enter` | 插入换行 |
-| `Shift+Enter` | 插入换行（原本就是这样） |
-| `Ctrl+Enter` / `Cmd+Enter` | 发送 / 排队 |
-| `Alt+Enter` | 保持原来的「优先排队」 |
+| `Enter` | 插入换行（默认） |
+| `Shift+Enter` | 插入换行（原生，不变） |
+| `Ctrl+Enter` / `Cmd+Enter` | 插话发送，引导当前轮次（默认） |
+| `Alt+Enter` | 加入队列发送（默认） |
 | 补全列表打开时的 `Enter` | 仍然选中列表项 |
 | 中文输入法组词时的 `Enter` | 仍然确认候选词 |
 
-在输入框之外按这些键没有任何影响。详细行为见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
+四个功能（插入换行、插话发送、加入队列发送、跟随系统设置发送）都能在 `Settings > Shortcuts > 提示` 里换键或解除绑定。在输入框之外按这些键没有任何影响。详细行为见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
 
 ## net-proxy
 

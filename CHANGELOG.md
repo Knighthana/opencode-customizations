@@ -6,7 +6,7 @@
 
 - Desktop 2.6.1 改用原生 Rune 运行时，旧的 Electron `gui-experimental.cjs` GUI bundle 不再加载；服务端 TypeScript 插件仍兼容。
 - `enter-newline`、`net-proxy` 迁移到 Psychoscript 插件格式：新增 `plugin.toml`（contract 1.21）和 `init.js`（`require("@opencode/plugin")` / `require("@opencode/ui")`），删除旧 Electron bundle。
-- `enter-newline` 2.2.0 改用 `Composer.InsertText("\n")` 插入换行，`Ctrl/Cmd+Enter` 调用内置提交命令，新增 `Alt+Enter` 独立加入队列；保留 IME、焦点和 picker 守卫。新增 `Settings > General > Enter Newline` 的「Ctrl+Enter 发送方式」选项（默认插话/引导，可选加入队列、系统反向、跟随系统），修复运行中 Ctrl+Enter 无法插话的问题；提交命令不可用时返回 `false` 交还按键。
+- `enter-newline` 2.3.0 把输入框按键拆成四个可改键功能命令：插入换行（默认 `Enter`）、插话发送/引导当前轮次（默认 `Ctrl/Cmd+Enter`）、加入队列发送（默认 `Alt+Enter`）、跟随系统设置发送（默认未绑定）；四个命令出现在 `Settings > Shortcuts > 提示`，用户可直接录制新按键或解除绑定，命令标题不再写死键名。保留 IME、焦点和 picker 守卫，提交命令不可用时返回 `false` 交还按键；移除未发布的 `Settings > General > Ctrl+Enter 发送方式` 下拉。
 - `net-proxy` 窗口端改用 `Server.RpcAsync("net-proxy", ...)`，继续使用原服务端 `index.ts` RPC；`AddComposerPill` 和 `new-session.composer.after`/`home.main` 槽位都显示代理开关。
 - 新增 `session-overview`：Sidebar 布局在左上角显示 `sessions-stack` 图标（`window.overlay`），顶部标签页布局在会话搜索按钮原位置用同背景色遮住并替换为任务全览图标（居中对齐并使用 16px 图标，任务全览面板自带搜索），避免覆盖更新/自动化图标；「任务全览」对话框支持搜索、打开、改名、归档、删除全部会话；快捷键 `Alt+Home`。
 - 新增 `session-directory`：会话标题栏「更改目录」按钮和 `Ctrl+Shift+D` 命令，使用原生目录选择器并调用 `/api/session/:id/move`。
