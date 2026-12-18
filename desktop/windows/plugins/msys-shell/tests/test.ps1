@@ -75,8 +75,11 @@ try {
     Check 'state records previous shell' ($state['previous']['shell']['present'] -eq $true -and $state['previous']['shell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
     Check 'state records absent service env' ($state['previous']['serviceEnv']['MSYSTEM']['present'] -eq $false -and $state['previous']['serviceEnv']['BASH_ENV']['present'] -eq $false -and $state['previous']['serviceEnv']['CHERE_INVOKING']['present'] -eq $false)
 
-    # 2. Reinstall is idempotent and preserves original snapshot.
+    # 2. Reinstall is idempotent and preserves original snapshot and first backup.
+    $backupBefore = Read-Utf8Text (Join-Path $configDir 'opencode.json.msys-shell.bak')
     & $install -ConfigDir $configDir -BashPath $fakeBash -NoServiceEnv | Out-Null
+    $backupAfter = Read-Utf8Text (Join-Path $configDir 'opencode.json.msys-shell.bak')
+    Check 'reinstall preserves first config backup' ($backupBefore -eq $backupAfter)
     $again = Read-Config
     $entries = @($again['plugins'] | Where-Object {
         $value = if ($_ -is [string]) { $_ } elseif ($_ -is [System.Collections.IDictionary] -and $_.Contains('package')) { [string]$_[ 'package'] } else { $null }

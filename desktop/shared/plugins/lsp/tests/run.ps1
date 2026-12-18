@@ -16,7 +16,13 @@ $ErrorActionPreference = "Stop"
 $scriptDir = $PSScriptRoot
 $runner = Join-Path $scriptDir "run.ts"
 $desktopRoot = Join-Path $env:LOCALAPPDATA "Programs\ai.opencode.desktop"
-$cli = Join-Path $desktopRoot "resources\opencode-cli.exe"
+# Rune (Desktop 2.6+) keeps opencode-cli.exe beside the desktop launcher;
+# Electron (2.5.1 and earlier) kept it under resources\.
+$cli = @(
+  (Join-Path $desktopRoot "opencode-cli.exe"),
+  (Join-Path $desktopRoot "resources\opencode-cli.exe")
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $cli) { $cli = Join-Path $desktopRoot "opencode-cli.exe" }
 
 if (-not (Test-Path -LiteralPath $cli)) {
   $command = Get-Command opencode-cli.exe -ErrorAction SilentlyContinue

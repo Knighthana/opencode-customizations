@@ -27,8 +27,18 @@ $configDir = if ($ConfigDir) { $ConfigDir } else { Join-Path $HOME '.config\open
 $configPath = Join-Path $configDir 'opencode.json'
 $statePath = Join-Path $configDir 'msys-shell.state.json'
 $desktopRoot = Join-Path $env:LOCALAPPDATA 'Programs\ai.opencode.desktop'
-$desktopExe = Join-Path $desktopRoot 'OpenCode.exe'
-$cli = Join-Path $desktopRoot 'resources\opencode-cli.exe'
+# Rune (2.6+) uses opencode-desktop.exe + root opencode-cli.exe; Electron
+# (2.5.1 and earlier) used OpenCode.exe + resources\opencode-cli.exe.
+$desktopExe = @(
+    (Join-Path $desktopRoot 'opencode-desktop.exe'),
+    (Join-Path $desktopRoot 'OpenCode.exe')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $desktopExe) { $desktopExe = Join-Path $desktopRoot 'opencode-desktop.exe' }
+$cli = @(
+    (Join-Path $desktopRoot 'opencode-cli.exe'),
+    (Join-Path $desktopRoot 'resources\opencode-cli.exe')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $cli) { $cli = Join-Path $desktopRoot 'opencode-cli.exe' }
 
 $checks = New-Object System.Collections.Generic.List[object]
 

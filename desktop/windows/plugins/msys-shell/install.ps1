@@ -147,8 +147,15 @@ function Resolve-BashPath([string]$explicitPath, [object]$state) {
 function Resolve-Cli {
     if ($CliPath) { return $CliPath }
     if ($env:LOCALAPPDATA) {
-        $bundled = Join-Path $env:LOCALAPPDATA 'Programs\ai.opencode.desktop\resources\opencode-cli.exe'
-        if (Test-Path -LiteralPath $bundled) { return $bundled }
+        # Rune (2.6+) keeps the CLI beside the desktop launcher; Electron
+        # (2.5.1 and earlier) keeps it under resources\.
+        foreach ($relative in @(
+            'Programs\ai.opencode.desktop\opencode-cli.exe',
+            'Programs\ai.opencode.desktop\resources\opencode-cli.exe'
+        )) {
+            $bundled = Join-Path $env:LOCALAPPDATA $relative
+            if (Test-Path -LiteralPath $bundled) { return $bundled }
+        }
     }
     return $null
 }
@@ -397,8 +404,8 @@ $stateData = [ordered]@{
 }
 
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
-if (Test-Path -LiteralPath $configPath) {
-    Copy-Item -LiteralPath $configPath -Destination $backupPath -Force
+if ((Test-Path -LiteralPath $configPath) -and -not (Test-Path -LiteralPath $backupPath)) {
+    Copy-Item -LiteralPath $configPath -Destination $backupPath
 }
 Write-Utf8Text $statePath ($stateData | ConvertTo-Json -Depth 100)
 Write-Utf8Text $configPath ($config | ConvertTo-Json -Depth 100)

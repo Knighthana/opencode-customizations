@@ -1,4 +1,6 @@
-# Runs the plugin's behaviour tests in a headless Chromium browser.
+# Legacy behaviour tests for the Electron (Desktop 2.5.1 and earlier) GUI bundle.
+# On the Rune / Psychoscript plugin (Desktop 2.6.1+) there is no gui-experimental.cjs,
+# so this script prints Skipped and exits 0; use verify.ps1 -Deep instead.
 #
 #   powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
 #   pwsh        -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
@@ -38,7 +40,8 @@ if (-not $browser) {
 }
 
 if (-not (Test-Path -LiteralPath $pluginFile)) {
-  throw "plugin file not found: $pluginFile"
+  Write-Host "Skipped: Electron GUI bundle gui-experimental.cjs is not present in this tree. Use verify.ps1 -Deep for Rune / Psychoscript plugins."
+  exit 0
 }
 
 $source = Read-Utf8Text $pluginFile

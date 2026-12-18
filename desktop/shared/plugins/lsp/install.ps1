@@ -72,8 +72,10 @@ if (Test-Path -LiteralPath $configPath) {
   }
 
   $backup = "$configPath.bak"
-  Copy-Item -LiteralPath $configPath -Destination $backup -Force
-  Write-Host "Backed up existing config to $backup"
+  if (-not (Test-Path -LiteralPath $backup)) {
+    Copy-Item -LiteralPath $configPath -Destination $backup
+    Write-Host "Backed up existing config to $backup"
+  }
 }
 
 if ($null -eq $config) {
