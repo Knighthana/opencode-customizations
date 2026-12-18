@@ -127,6 +127,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 | --- | --- |
 | [根 README](../README.md) | 使用者入口：功能、安装、使用、限制 |
 | 各条目 README | 单个插件的完整用法和限制 |
+| [`maintenance.md`](maintenance.md) | 目录规则、条目形状、新增条目、版本里程碑、发布前检查与文档地图 |
 | [`compatibility.md`](compatibility.md) | 兼容性怎么判定、历史验证记录、各 Desktop 版本的变化、升级后的排查流程 |
 | [`desktop-internals.md`](desktop-internals.md) | `app.asar` / Rune DLL、GUI/Psychoscript 插件加载、composer DOM、设置存储等调查笔记 |
 | [`requirements.md`](requirements.md) | 功能需求基线，每段用唯一一个「应」描述一条需求 |

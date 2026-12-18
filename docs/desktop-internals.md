@@ -2,7 +2,9 @@
 
 这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
 
-## 安装位置（Windows）
+## 安装位置（Windows，Electron 2.5.1 及以前）
+
+> 本节以及后面的 GUI 插件加载、DOM 标记、内置 Bun、设置存储等内容记录的是 Electron 时期；OpenCode Desktop 2.6.1+（Rune）的安装位置与插件格式见文末 Rune 调查笔记。
 
 | 内容 | 路径 |
 | --- | --- |
@@ -15,7 +17,7 @@
 
 它是一个 Electron 应用，渲染层通过自定义协议 `oc://renderer/...` 加载。
 
-## GUI 插件如何加载
+## GUI 插件如何加载（Electron 2.5.1 及以前）
 
 - 全局配置里的 `plugins` 支持 npm 包名、本地目录、`file://` 路径。
 - 本地目录没有 `package.json` 时：
@@ -162,7 +164,7 @@ $env:BUN_BE_BUN = "1"
 - npm 服务器通过 `BUN_BE_BUN=1` + `opencode-cli.exe x --bun` 启动；
   TypeScript 需要 `lib/tsserver.js`，找不到时用 `bun add -g typescript@5` 安装一次。
 
-## 设置存储
+## 设置存储（Electron 2.5.1 及以前）
 
 - `%APPDATA%\ai.opencode.desktop\opencode.settings`：窗口/onboarding/背景色等。
 - 渲染层设置以 `settings.v3` 为 key 持久化（桌面端走主进程存储，不是普通
@@ -171,8 +173,30 @@ $env:BUN_BE_BUN = "1"
 - `settings.keybinds` 是 `{ [commandId]: keybindString }`，用户在
   `Settings > Shortcuts` 里的自定义优先于命令默认值。
 - `Settings > Extensions > Plugins` 的 GUI 开关按插件 id 记录。
+- Rune 2.6.1+ 改用 SQLite `opencode.sqlite`（`%APPDATA%\rune-opencode.stable`）保存窗口状态、服务数据和 `settings.v3`；旧 Electron 的用户数据目录与 `opencode.settings` 不再使用。
 
 ## 升级后怎么查
+
+### Rune（OpenCode Desktop 2.6.1 及以后）
+
+1. 先跑仓库里的 `verify.ps1 -Deep`、`tests/` 和 `tools/check-public.ps1`；`verify` 只做文件/配置/结构检查，界面行为仍需实际确认。
+2. 看服务端是否还认这个插件：
+
+   ```powershell
+   opencode-cli.exe plugin list
+   ```
+
+   窗口端 Psychoscript 插件还需要在 `Settings > Extensions > Plugins` 确认信任并启用；`opencode-desktop.dll` 里可以检索 `plugin.toml`、`defineWindow`、`@opencode/ui` 和内置插件源码来确认当前 API/槽位是否变化。
+3. 看日志：
+
+   ```
+   %LOCALAPPDATA%\co.anomaly.opencode
+   %USERPROFILE%\.local\share\opencode\log\opencode.log
+   ```
+
+4. 如果 Psychoscript 槽位或 API 变了：对照 `docs/compatibility.md` 的对应版本小节更新 `plugin.toml` / `init.js`，不要修改安装包或旧的 `gui-experimental.cjs`（2.6.1 起不再加载）。
+
+### Electron（2.5.1 及以前，历史）
 
 1. 先跑仓库里的 `verify.ps1 -Deep`。
 2. 需要手动确认时，在 `app.asar` 里搜 ASCII 标记：
@@ -200,8 +224,8 @@ $env:BUN_BE_BUN = "1"
 
 5. 如果 DOM 标记变了：
    - 更新 `desktop/shared/plugins/enter-newline/gui-experimental.cjs` 里的
-     `COMPOSER` / `EDITOR` / `[data-suggestion-id]`；
-   - 跑 `desktop\shared\plugins\enter-newline\tests\test.ps1`；
+     `COMPOSER` / `EDITOR` / `[data-suggestion-id]`（仅 Electron 2.5.1 及以前）；
+   - 跑 `desktop\shared\plugins\enter-newline\tests\test.ps1`（Rune 树上会提示 `Skipped`）；
    - 再跑 `verify.ps1 -Deep`。
 
 ## 调查 app.asar 的小工具
@@ -215,8 +239,8 @@ $env:BUN_BE_BUN = "1"
 - 数据区起点 = `8 + payload 大小`；
 - 文件内容偏移 = 数据区起点 + 条目的 `offset`。
 
-`verify.ps1` 不需要解析头部，只做 ASCII 流式搜索；要抽取具体文件时再按上面的
-格式解析。
+当时 Electron 版 `verify.ps1` 不需要解析头部，只做 ASCII 流式搜索；要抽取具体文件时再按上面的
+格式解析。Rune 版自检不再依赖 `app.asar`。
 
 ## msys-shell 与 shell 解析（2.5.1）
 

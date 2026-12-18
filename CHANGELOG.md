@@ -11,6 +11,7 @@
 - 修正兼容性策略表述：`verify.ps1` 不以版本号作为放行条件，仍按文件、配置和结构检查；但每次 Desktop 升级都必须实际复核行为并更新里程碑分配，`verify -Deep` 全绿不等于界面行为无冲突。
 - 修复安装脚本首次备份逻辑：`enter-newline`、`lsp`、`msys-shell` 不再在重复安装时覆盖最初的 `opencode.json` 备份。
 - 修复 `lsp/tests/run.ps1` 只查找旧 `resources\opencode-cli.exe` 的问题，兼容 Rune 根目录 CLI 与 Electron 布局；Electron 时代的 `enter-newline` / `net-proxy` 无头行为测试在 Rune 树上提示 `Skipped` 并退出 0。
+- 修正文档与 `msys-shell` 自检：`desktop-internals.md` 明确区分 Electron 历史记录与 Rune 2.6.x 当前流程；`compatibility.md` 修正 2.6.1 验证记录的迁移描述（只有四个窗口插件迁移到 Psychoscript，本机 2.6.1 未安装 `msys-shell`）；`msys-shell/verify.ps1` 在 Rune 布局下读取 `opencode-cli.version` 显示 Desktop 版本，不再误报启动器版本 1.1.1；根 README 的 `enter-newline` 文案统一为「插话发送」。
 
 ## Desktop 2.6.1 — 2026-12-18
 

@@ -67,6 +67,7 @@
 - `install.ps1 -Uninstall` 应恢复安装前的 `shell` 配置和后台服务环境，并移除插件条目、状态文件与安装备份。
 - `install.ps1` 与 `verify.ps1` 应同时识别 Rune（根目录 `opencode-cli.exe` / `opencode-desktop.exe`）和 Electron（`resources\opencode-cli.exe` / `OpenCode.exe`）两种 Desktop 安装目录布局。
 - `verify.ps1` 应检查插件文件、全局配置、回滚状态、服务端插件列表和服务环境变量。
+- `verify.ps1` 在 Rune 安装布局下应优先读取安装目录的 `opencode-cli.version` 显示 Desktop 版本，避免把启动器 exe 的版本号当成 Desktop 版本。
 - `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装和回滚，不修改真实配置与后台服务。
 
 ## 文档与维护

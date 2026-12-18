@@ -73,11 +73,15 @@ function Invoke-NativeText([string]$File, [string[]]$Arguments) {
 }
 
 $version = ''
-$desktopVersion = if (Test-Path -LiteralPath $desktopExe) {
-    (Get-Item -LiteralPath $desktopExe).VersionInfo.ProductVersion
+$versionFile = Join-Path $desktopRoot 'opencode-cli.version'
+$desktopVersion = 'unknown'
+if (Test-Path -LiteralPath $versionFile) {
+    # Rune (2.6+) keeps the Desktop/CLI version here; the launcher exe's
+    # ProductVersion is only the installer stub version (1.1.1).
+    $desktopVersion = (Read-Utf8Text $versionFile).Trim()
 }
-else {
-    'unknown'
+elseif (Test-Path -LiteralPath $desktopExe) {
+    $desktopVersion = (Get-Item -LiteralPath $desktopExe).VersionInfo.ProductVersion
 }
 $cliOk = Test-Path -LiteralPath $cli
 if ($cliOk) {

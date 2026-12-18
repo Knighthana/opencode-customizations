@@ -26,7 +26,7 @@
 | 你的情况 | 装这个 |
 | --- | --- |
 | 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline` |
-| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 发送 | `enter-newline` |
+| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送 | `enter-newline` |
 | 有时需要代理访问模型或网页，有时又不需要 | `net-proxy` |
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
@@ -49,7 +49,7 @@
 在仓库根目录执行：
 
 ```powershell
-# Enter 换行、Ctrl+Enter 发送
+# Enter 换行、Ctrl/Cmd+Enter 插话发送
 powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 
 # 输入框上方的代理开关
