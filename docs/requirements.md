@@ -81,7 +81,7 @@
 - 里程碑 tag 内的自检与测试应全部通过。
 - 里程碑 tag 内不应保留已知兼容失败或未处理的界面冲突。
 - 对已安装但与当前 Desktop 版本冲突的插件，文档应给出通过 `Settings > Extensions > Plugins` 禁用（需要时卸载）的处理步骤。
-- 脚本应同时兼容 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异集中在 `_compat.ps1`。
+- 面向 Windows 的 PowerShell 安装/自检/测试脚本应同时兼容 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异集中在 `_compat.ps1`；Linux/macOS 的 CLI/TUI 等其他目标不要求提供 PowerShell 脚本。
 - 变更提交前应运行 `tools/check-public.ps1` 与相关 `verify.ps1 -Deep`。
 - 插件自检应依据文件、配置和关键结构/API 检查判断可加载性，而不是仅凭 OpenCode Desktop 版本号不在列表中就判定失败。
 - 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。

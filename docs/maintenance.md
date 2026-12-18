@@ -61,7 +61,7 @@
 - [ ] `install` 只合并必要配置，修改前备份；遇到无法安全合并的配置（例如已有优先的 `opencode.jsonc`）提示用户手动处理，不要覆盖。
 - [ ] `verify` 至少检查：文件齐全、全局配置指向本目录、服务端或客户端能加载。依赖 App 内部结构的再加 `-Deep`。
 - [ ] 能自动测试的行为放进 `tests/`。
-- [ ] Windows 脚本同时支持系统自带的 PowerShell 5.1 和 PowerShell 7+；宿主差异放进条目内的 `_compat.ps1`。
+- [ ] Windows 脚本同时支持系统自带的 PowerShell 5.1 和 PowerShell 7+；宿主差异放进条目内的 `_compat.ps1`。非 Windows 目标（例如 Linux/macOS 的 CLI/TUI）不要求使用 PowerShell 或满足这一条。
 - [ ] 在所属目录的 README 和根 README 里登记。
 - [ ] 在 `CHANGELOG.md` 记录变更，并在 `docs/requirements.md` 增改对应需求（每段只允许一个「应」）。
 - [ ] 提交前跑 `tools/check-public.ps1`。
