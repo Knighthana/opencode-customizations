@@ -8,6 +8,16 @@
 - `msys-shell` 服务端 hook 只在当前选中的 shell 与插件配置的 MSYS2 bash 是同一真实文件时注入 `MSYSTEM` / `PATH` / `BASH_ENV` / `CHERE_INVOKING`，不再覆盖用户在 GUI 改选的其他 shell；shell 工具说明改为说明 MSYS2 bash 的语法及适用条件。
 - 新增安装脚本 `-ShellDiscoveryFile` 可选参数用于离线/测试读取 `/api/config/shell` 输出；`tests/test.ps1` 增加有序候选、无效列表不回落、真实文件身份去重与 API 发现项复用测试；`verify.ps1 -Deep` 增加对应结构检查。
 
+## Unreleased — 2026-12-18
+
+### CLI / TUI 键位
+
+- 新增 `cli-tui/v1/keybinds/`：保留原 gist 的 V1 TUI 文件（`tui.jsonc`、`windows-terminal-settings.jsonc`、占位的 `opencode.jsonc`），补上写入全局 `tui.jsonc` 的安装/卸载、自检、隔离测试和可选的 Windows Terminal 动作脚本；仅适用于 OpenCode V1 TUI。
+- 新增 `cli-tui/v2/keybinds/`：V2 的 `cli.json`（V2 schema、点分命令 ID）、`windows-terminal.jsonc` 参考片段、安装/卸载、自检、隔离测试和可选的 Windows Terminal 动作脚本；附 V1→V2 键名对照、差异与限制。
+- 两个安装脚本只合并各自模板中的受管键位，保留其他设置，首次修改现有配置前备份并记录安装前快照，支持重复安装与 `-Uninstall` 恢复；Windows Terminal 脚本以 `actions` + `keybindings` 合并、备份并支持恢复。
+- 文档注明这套 CLI 配置方案只在 OpenCode V1 上实际使用过且未发现已知问题；V2 条目仅按 V2 文档和 CLI schema 整理，尚未在 V2 上实际使用验证，隔离测试只覆盖配置与脚本行为。
+- 更新 `cli-tui/README.md`、根 README、`docs/requirements.md`、`docs/maintenance.md` 与 `docs/compatibility.md`。
+
 ## Desktop 2.6.3 — 2026-12-18
 
 ### enter-newline 2.4.0

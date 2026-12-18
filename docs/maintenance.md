@@ -10,7 +10,7 @@
 | --- | --- |
 | `desktop/shared/` | Windows / macOS / Linux 通用的 Desktop 定制 |
 | `desktop/windows/`、`macos/`、`linux/` | 确实依赖某个系统路径、API 或安装方式的 Desktop 定制 |
-| `cli-tui/` | CLI / TUI 的 `cli.json`、主题、键位、TUI 插件 |
+| `cli-tui/` | CLI / TUI 的主题、键位、TUI 插件；V1 与 V2 配置不同的条目按 `v1/`、`v2/` 分开维护 |
 | `mobile/` | 移动端或窄屏客户端 |
 | `web/` | 浏览器里的 OpenCode Web UI |
 | `docs/` | 全仓库文档 |
@@ -23,6 +23,7 @@
 3. 同一功能不要按操作系统复制三份。平台差异写进条目 README 的支持表。
 4. Mobile 和 Web 不继承 Desktop 的假设，输入方式、安装路径和可用 API 都要单独验证。
 5. 条目自包含：`README.md`、`install.*`、`verify.*`、`tests/` 和插件本体放在同一个目录。
+6. CLI / TUI 条目同样包含 README、配置模板、install/verify 和 tests；V1 与 V2 写法不同时分别放在 `cli-tui/v1/` 与 `cli-tui/v2/`，不要合并或覆盖。
 
 ## 条目形状
 
@@ -56,7 +57,7 @@
 
 ## 新增条目
 
-- [ ] 选对 target 目录（Desktop 先考虑 `shared/`）。
+- [ ] 选对 target 目录（Desktop 先考虑 `shared/`；CLI / TUI 按 V1 / V2 分目录维护）。
 - [ ] 条目 README 写明：作用、要求、安装、使用、卸载、限制。
 - [ ] `install` 只合并必要配置，修改前备份；遇到无法安全合并的配置（例如已有优先的 `opencode.jsonc`）提示用户手动处理，不要覆盖。
 - [ ] `verify` 至少检查：文件齐全、全局配置指向本目录、服务端或客户端能加载。依赖 App 内部结构的再加 `-Deep`。
@@ -108,6 +109,14 @@ powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
+
+# CLI / TUI 键位（V1 / V2 分开）
+powershell -File .\cli-tui\v1\keybinds\verify.ps1 -Deep
+powershell -File .\cli-tui\v2\keybinds\verify.ps1 -Deep
+powershell -File .\cli-tui\v1\keybinds\windows-terminal\verify.ps1
+powershell -File .\cli-tui\v2\keybinds\windows-terminal\verify.ps1
+powershell -File .\cli-tui\v1\keybinds\tests\test.ps1
+powershell -File .\cli-tui\v2\keybinds\tests\test.ps1
 
 # 旧 Electron 无头测试：Rune 版本提示 Skipped 并退出 0（历史保留）
 powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1

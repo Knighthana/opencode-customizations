@@ -14,6 +14,9 @@
 | `Commands.Run`（非内置插件只能运行自己的命令；`Composer` 无提交草稿方法） | Psychoscript 插件 API 权限 | 高 | `enter-newline/verify.ps1 -Deep` 检查不调用 `Commands.Run` + 实际按键验证 |
 | 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
 | `BUN_BE_BUN=1` / `opencode-cli.exe x` | OpenCode 内置 Bun 行为 | 中 | `opencode-lsp` 的真实 TS/JSON integration 测试 |
+| 全局 `tui.jsonc` 的 V1 `keybinds`（下划线 ID） | CLI/TUI V1 配置 | 中 | `cli-tui/v1/keybinds/verify.ps1 -Deep` + 实际 TUI 验证 |
+| 全局 `cli.json` 的 V2 `keybinds`（点分 ID） | CLI/TUI V2 配置 schema | 中 | `cli-tui/v2/keybinds/verify.ps1 -Deep` + 实际 TUI 验证 |
+| Windows Terminal `sendInput` 动作与 CSI-u 序列 | Windows Terminal 行为 | 中 | 各版本 `windows-terminal/verify.ps1` + 实际按键 |
 
 `verify.ps1 -Deep` 全绿表示当前 Desktop 上的结构检查通过，**不等于所有功能和界面行为都没有冲突**。版本号不作为 `verify` 的放行条件，但仓库按已验证的 OpenCode Desktop 版本打里程碑 tag，并在 README「版本与里程碑」中明确各 tag 的插件安装分配（推荐安装 / 默认启用 / 可选 / 推荐不安装），规则见 [`maintenance.md`](maintenance.md)。
 
@@ -160,3 +163,12 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 2.6.3 修复了 Desktop 打开的持久终端使用配置 `shell` 的行为，对 `msys-shell` 有利。
 - **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
 - **Desktop 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
+
+## CLI / TUI 键位的版本差异
+
+- V1 条目在 `cli-tui/v1/keybinds/`：终端客户端使用 `tui.jsonc`（`https://opencode.ai/tui.json`）和下划线命令 ID（如 `input_submit`、`messages_first`）；条目保留原 gist 文件，安装脚本写入全局 `~/.config/opencode/tui.jsonc`，只适用于 OpenCode V1 TUI。
+- V2 条目在 `cli-tui/v2/keybinds/`：终端客户端使用全局 `~/.config/opencode/cli.json`（`https://opencode.ai/v2/cli.json`）和点分命令 ID（如 `input.submit`、`session.first`）。V2 只在缺少 `cli.json` 时迁移一次全局 `tui.json`，不读取也不迁移 `tui.jsonc`；安装脚本写入 `cli.json`。
+- V2 模板做了几处适配：`input.newline` 去掉与 `input.submit` 冲突的 `ctrl+return` 并补上 `return`；`session.first` / `session.last` 收窄为 `ctrl+g` / `ctrl+alt+g` 以保留 `Home` / `End` 给输入框；`dialog.select.home` / `dialog.select.end` 在 V2 已是默认值，因此省略；原 gist 的空 `opencode.jsonc` 占位不带入 V2 条目。
+- Windows Terminal 的 `User.sendInput.CtrlEnter` 动作用 `sendInput` 发送 CSI-u 序列 `\u001b[13;5u`。V1 保留原 gist 的片段写法作为记录，V2 提供 `windows-terminal.jsonc` 参考片段；两个条目的 `windows-terminal/install.ps1` 都按实际 Windows Terminal 的 `actions` + `keybindings` 格式合并，并备份、支持 `-Uninstall` 恢复。
+- 验证状态：这套 CLI 配置方案已在 OpenCode V1 上实际使用过，未发现已知问题；**V2 没有实际使用经验**，V2 条目只是按 V2 文档和 CLI schema 整理的迁移版本，V2 上的命令 ID、按键行为和终端交互均需自行确认。
+- 两个条目都包含 `install.ps1`、`verify.ps1` 和 `tests/test.ps1`，测试使用临时目录，不修改真实配置。2026-12-18：隔离测试通过（V1 44 项、V2 41 项）；测试只覆盖配置模板、合并、备份和回滚，不等同于 TUI 界面验证，也不能证明 V2 行为正确。

@@ -1,0 +1,17 @@
+{
+  "actions": [
+    {
+      "command": {
+        "action": "sendInput",
+        "input": "\u001b[13;5u"
+      },
+      "id": "User.sendInput.CtrlEnter"
+    }
+  ],
+  "keybindings": [
+    {
+      "id": "User.sendInput.CtrlEnter",
+      "keys": "ctrl+enter"
+    }
+  ]
+}

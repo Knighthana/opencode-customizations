@@ -72,6 +72,24 @@
 - `verify.ps1` 在 Rune 安装布局下应优先读取安装目录的 `opencode-cli.version` 显示 Desktop 版本，避免把启动器 exe 的版本号当成 Desktop 版本。
 - `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装、回滚、有序候选列表、无效列表失败、真实文件身份去重及 API 发现项复用，不修改真实配置与后台服务。
 
+## CLI / TUI 键位
+
+- V1 与 V2 键位条目应分别放在 `cli-tui/v1/keybinds/` 与 `cli-tui/v2/keybinds/`，两套配置、命令 ID 与安装路径独立，不互相替代。
+- V1 条目应保留原 gist 的 `tui.jsonc`、`windows-terminal-settings.jsonc` 和 `opencode.jsonc`，并标注仅适用于 OpenCode V1 TUI。
+- V1 `install.ps1` 应只把 `tui.jsonc` 模板中的受管键位合并进全局 `~/.config/opencode/tui.jsonc`，保留其他设置，首次修改现有配置前备份并记录安装前快照。
+- V2 条目应提供 `cli.json`（V2 schema 与点分命令 ID）和 `windows-terminal.jsonc`，并说明与 V1 的差异。
+- V2 `install.ps1` 应只把 `cli.json` 模板中的受管键位合并进全局 `~/.config/opencode/cli.json`，保留其他设置，首次修改现有配置前备份并记录安装前快照。
+- 两个 `install.ps1` 应支持 `-ConfigDir`、重复安装幂等以及 `-Uninstall` 恢复安装前受管键位并清理状态文件和备份。
+- 两个 `install.ps1` 新建配置文件且卸载后没有其他有效配置时，卸载应删除该文件。
+- V2 键位模板应把 `input.submit` 设为 `ctrl+return`、`input.newline` 设为 `return,shift+return,alt+return,ctrl+j`，并从 `input.newline` 去掉与 `input.submit` 冲突的 `ctrl+return`。
+- V2 键位模板应把 `Home`/`End`、`Ctrl+A`/`Ctrl+E` 和选择键映射到行/缓冲区边界，并把 `session.first`/`session.last` 限定为 `ctrl+g`/`ctrl+alt+g` 以不占用 `Home`/`End`。
+- 两个条目的 Windows Terminal 脚本应把 `ctrl+enter` 的 `sendInput` 动作（CSI-u 序列 `\u001b[13;5u`）合并进 `settings.json` 并保留其他设置，同时支持备份、`-Uninstall` 恢复和 `-SettingsPath`。
+- 两个 `verify.ps1` 应检查各自版本的 schema、受管键位值和版本混用残留，并支持 `-Deep` 与 `-ConfigDir`。
+- 两个测试脚本应使用临时配置目录和临时 Windows Terminal 设置文件覆盖安装、重复安装、卸载、配置保留和模板校验，不触碰真实配置。
+- CLI / TUI 键位条目应只修改各自版本的 CLI/TUI 全局配置：不修改 Desktop 的 `opencode.json(c)`，也不以 Desktop 插件方式安装。
+- V1 条目文档应记录该 CLI 配置方案已在 OpenCode V1 上实际使用且未发现已知问题。
+- V2 条目文档应明确标注尚未在 V2 上实际使用验证，内容仅按 V2 文档与 CLI schema 整理，隔离测试不能替代 V2 实际确认。
+
 ## 文档与维护
 
 - 根 README 应只承担功能索引和快速安装，详细用法与限制放在各条目 README。

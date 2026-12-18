@@ -1,6 +1,6 @@
 # OpenCode Customizations
 
-给 OpenCode Desktop 补上几个原生没有的功能：
+给 OpenCode Desktop 补上几个原生没有的功能，并提供 OpenCode CLI / TUI 的键位定制：
 
 - **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.3 的插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成，配置方法见[下文](#enter-newline)。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
@@ -9,7 +9,12 @@
 - **session-directory**：在会话标题栏加「更改目录」按钮（快捷键 `Ctrl+Shift+D`），通过原生目录选择器和 `/api/session/:id/move` 把当前会话移动到另一个目录；原项目目录消失时也能用。
 - **msys-shell**（Windows）：让 agent 的 shell 工具和内置终端使用 MSYS2 bash，并可一键安装、回滚。
 
-各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
+**CLI / TUI 键位：**
+
+- **[cli-tui/v1/keybinds](cli-tui/v1/keybinds/README.md)**：OpenCode V1 TUI 的个人键位（原 gist 的 `tui.jsonc`、Windows Terminal 动作、安装/自检/测试）；这套方案已在 V1 上实际使用，未发现问题。
+- **[cli-tui/v2/keybinds](cli-tui/v2/keybinds/README.md)**：按 V2 文档整理的 `cli.json` 迁移条目、Windows Terminal 动作、安装/自检/测试和 V1→V2 差异对照；**V2 尚未实际使用验证**。
+
+各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。`cli-tui/` 下的 V1 / V2 键位分别对应两个版本的 CLI / TUI，不操作 Desktop 配置；如果你不用 OpenCode Desktop，可以使用 [`cli-tui/`](cli-tui/README.md)。
 
 ## 版本与里程碑
 
@@ -20,6 +25,8 @@
 | `2.5.1-v0.1.0` | 2.5.1（Electron，最后一个 2.5.x） | `enter-newline`、`net-proxy`、`opencode-lsp`、`msys-shell` |
 | `2.6.1-v0.2.0` | 2.6.1（Rune / Psychoscript） | 六个插件全部安装并启用；`session-overview` 默认开启（2.6.1 没有原生 Home） |
 | `2.6.3-v0.3.0` | 2.6.3（Rune / Psychoscript） | 推荐 `enter-newline`、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`session-overview` 为**可选安装、推荐不安装**（原生 Home 与 `Alt+Home` 已回归）；已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview` |
+
+`cli-tui/` 下的 V1 / V2 键位按 CLI / TUI 版本分别维护，不参与 Desktop 插件里程碑分配。
 
 ## 我该装哪个？
 
@@ -35,6 +42,8 @@
 | 原项目目录被删除或移动后，想把当前会话换到另一个目录 | `session-directory` |
 | Windows 上想让 agent 用 MSYS2 bash 而不是 PowerShell，并且要求可卸载回滚 | `msys-shell` |
 
+CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `cli-tui/v1/keybinds`，OpenCode V2 用 `cli-tui/v2/keybinds`，详见 [`cli-tui/README.md`](cli-tui/README.md)。
+
 ## 安装
 
 要求：
@@ -44,7 +53,8 @@
 - 不需要 Node/npm，没有构建步骤；
 - `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`；
 - `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用；
-- `msys-shell` 仅限 Windows，需要已安装 MSYS2；安装/卸载必须在普通终端里运行，不要在 OpenCode 内置终端或 shell 工具里运行（安装/卸载会重启后台服务）。
+- `msys-shell` 仅限 Windows，需要已安装 MSYS2；安装/卸载必须在普通终端里运行，不要在 OpenCode 内置终端或 shell 工具里运行（安装/卸载会重启后台服务）；
+- `cli-tui/v1/keybinds` 只适用于 OpenCode V1 CLI / TUI，这套方案已在 V1 上实际使用过；`cli-tui/v2/keybinds` 只适用于 OpenCode V2 CLI / TUI，按 V2 文档与 schema 整理但尚未在 V2 上验证，两者不能混用；Windows Terminal 动作是可选脚本，且对 Windows Terminal 全局生效。
 
 在仓库根目录执行：
 
@@ -69,6 +79,22 @@ powershell -File .\desktop\windows\plugins\msys-shell\install.ps1
 ```
 
 `msys-shell` 找不到 MSYS2 时用 `-BashPath "<msys2>\usr\bin\bash.exe"` 指定位置。装完在 Desktop 窗口按 `Ctrl+R`，或者重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
+
+CLI / TUI 键位按版本单独安装（不要混用 V1 与 V2）：
+
+```powershell
+# OpenCode V1 TUI：写入全局 tui.jsonc
+powershell -File .\cli-tui\v1\keybinds\install.ps1
+
+# OpenCode V2 TUI：写入全局 cli.json
+powershell -File .\cli-tui\v2\keybinds\install.ps1
+
+# 可选：Windows Terminal 的 Ctrl+Enter 动作（各自版本目录下）
+powershell -File .\cli-tui\v1\keybinds\windows-terminal\install.ps1
+powershell -File .\cli-tui\v2\keybinds\windows-terminal\install.ps1
+```
+
+CLI / TUI 安装脚本只合并各自模板里的受管键位，保留其他设置，第一次修改前备份，并支持 `-Uninstall`；它们不会改动 Desktop 的 `opencode.json(c)`。
 
 OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
 
@@ -156,6 +182,17 @@ Windows 上让 agent 的 shell 工具和内置终端使用 MSYS2 bash。安装�
 
 详细参数和限制见 [`msys-shell/README.md`](desktop/windows/plugins/msys-shell/README.md)。
 
+## CLI / TUI 键位
+
+V1 和 V2 的终端客户端配置是两套体系，按版本分别安装。这套 CLI 配置方案只在 OpenCode V1 上实际使用过，未发现问题；V2 条目是按 V2 文档和 CLI schema 整理的迁移版本，**V2 的实际使用情况尚未验证**。
+
+| 条目 | 版本 | 写入的全局配置 | 验证状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| [`cli-tui/v1/keybinds`](cli-tui/v1/keybinds/README.md) | V1 | `~/.config/opencode/tui.jsonc` | 已实际使用 | 原 gist 的 `tui.jsonc`、Windows Terminal 动作与安装/自检/测试 |
+| [`cli-tui/v2/keybinds`](cli-tui/v2/keybinds/README.md) | V2 | `~/.config/opencode/cli.json` | 未实际验证 | V2 点分命令 ID、`input.newline` 冲突修复、V1→V2 差异与安装/自检/测试 |
+
+两者的 Windows Terminal 动作脚本分别位于各自 `windows-terminal/` 下，把 `ctrl+enter` 映射为 `sendInput` 序列 `\u001b[13;5u`；该动作是 Windows Terminal 全局设置，不需要时可以不运行。
+
 ## Desktop 升级后
 
 插件依赖 OpenCode Desktop 的 Psychoscript / 服务端插件 API（不同版本的内部接口可能变化）。Desktop 升级后如果功能恢复默认、代理胶囊消失，或某个插件不再生效，跑一次自检：
@@ -167,6 +204,11 @@ powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
+
+powershell -File .\cli-tui\v1\keybinds\verify.ps1 -Deep
+powershell -File .\cli-tui\v2\keybinds\verify.ps1 -Deep
+powershell -File .\cli-tui\v1\keybinds\windows-terminal\verify.ps1
+powershell -File .\cli-tui\v2\keybinds\windows-terminal\verify.ps1
 ```
 
 全部 `PASS` 说明文件和配置完整，不代表所有插件都推荐启用：`session-overview` 在 Desktop 2.6.3 上仍能加载，但推荐在 `Settings > Extensions > Plugins` 禁用（见[版本与里程碑](#版本与里程碑)）。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试只适用于 Electron 版本，在 Rune 版本会提示 `Skipped` 并跳过；OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
@@ -174,6 +216,8 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 ```powershell
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
 powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
+powershell -File .\cli-tui\v1\keybinds\tests\test.ps1
+powershell -File .\cli-tui\v2\keybinds\tests\test.ps1
 ```
 
 ## 卸载
@@ -185,11 +229,16 @@ powershell -File .\desktop\shared\plugins\lsp\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\session-overview\install.ps1 -Uninstall
 powershell -File .\desktop\shared\plugins\session-directory\install.ps1 -Uninstall
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -Uninstall
+
+powershell -File .\cli-tui\v1\keybinds\install.ps1 -Uninstall
+powershell -File .\cli-tui\v2\keybinds\install.ps1 -Uninstall
+powershell -File .\cli-tui\v1\keybinds\windows-terminal\install.ps1 -Uninstall
+powershell -File .\cli-tui\v2\keybinds\windows-terminal\install.ps1 -Uninstall
 ```
 
-然后按 `Ctrl+R` 或重启 Desktop。`msys-shell` 会按安装时保存的快照恢复之前的 `shell` 和服务环境。
+然后按 `Ctrl+R` 或重启 Desktop。`msys-shell` 会按安装时保存的快照恢复之前的 `shell` 和服务环境；CLI / TUI 条目按各自快照恢复受管键位和 Windows Terminal 动作。
 
-每个插件目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
+每个条目目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
 
 功能需求基线见 [`docs/requirements.md`](docs/requirements.md)。要新增或修改条目，见 [`docs/maintenance.md`](docs/maintenance.md)。
 
