@@ -1,8 +1,8 @@
 id = "enter-newline"
 name = "Enter Newline"
-version = "2.3.0"
+version = "2.4.0"
 contract = "1.21"
-description = "Provides rebindable composer functions: newline, interject, queue, and system-default send."
+description = "Adds a rebindable Insert newline composer command (default Enter)."
 authors = ["Knighthana"]
 license = "MIT"
 entry = "init.js"

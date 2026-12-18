@@ -91,6 +91,7 @@ Desktop 升级后的处理顺序：
 
 - 仓库按已验证的 OpenCode Desktop 版本打 tag，格式 `<desktop-version>-v0.<n>.0`（例如 `2.5.1-v0.1.0`、`2.6.1-v0.2.0`、`2.6.3-v0.3.0`）；每个 tag 只承诺对应 Desktop 版本的兼容性，不提前使用 `v1.0.0` 这类正式版版本号。
 - 打 tag 前必须保证该 tag 下所有相关 `verify.ps1 -Deep`、`tests/` 和 `tools/check-public.ps1` 通过，并实际复核界面行为；`verify` 全绿不能单独作为兼容性结论。tag 内不能保留“已知失败”或“未处理的冲突”。
+- `verify.ps1 -Deep` 不能只匹配源码字符串：要对依赖的运行时权限前提（如非内置插件调用 `Commands.Run` 只能运行自己的命令）做否定检查；已知在当前 Desktop 上无法工作的命令不应继续留在插件或快捷键页里假装可用。
 - 上游变化导致插件与新版本冲突时，要在该 tag 里给出明确的版本分配：哪些 Desktop 版本推荐安装 / 默认启用，哪些版本可选或推荐不安装，已安装用户如何通过 `Settings > Extensions > Plugins` 禁用（需要时卸载）。README、条目 README、`CHANGELOG.md`、`docs/compatibility.md` 和 tag 说明保持一致。
 - 安装、自检脚本必须跟随当前 Desktop 的安装布局（Electron 2.5.1 及以前 vs Rune 2.6.1+），旧路径只在对应旧版本 tag 中保留，不能带进新版本 tag。
 

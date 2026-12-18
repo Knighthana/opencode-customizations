@@ -1,10 +1,4 @@
 {
   "command.newline": "Insert newline",
-  "command.newline.description": "Insert a line break in the composer (default Enter)",
-  "command.steer": "Send as interjection (steer current turn)",
-  "command.steer.description": "While a turn is running, steer the current turn with the follow-up (default Ctrl+Enter)",
-  "command.queue": "Send to queue",
-  "command.queue.description": "While a turn is running, queue the follow-up until the current turn ends (default Alt+Enter)",
-  "command.system": "Send with system setting",
-  "command.system.description": "Send using the system follow-up behaviour setting (unbound by default)"
+  "command.newline.description": "Insert a line break in the composer (default Enter)"
 }

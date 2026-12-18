@@ -10,6 +10,14 @@
 
 ## Desktop 2.6.3 — 2026-12-18
 
+### enter-newline 2.4.0
+
+- 修复 2.3.0 的不可用命令：Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令，`Composer` 也没有按指定投递方式提交草稿的 API，因此 `steer` / `queue` / `system` 三个命令实际无法调用内置 `prompt.submit*`，按键落回原生处理（后续消息行为=引导时 `Ctrl+Enter` 和 `Alt+Enter` 都会排队）。
+- 2.4.0 移除 `steer` / `queue` / `system` 命令及其文案，只保留可改键的「插入换行」（默认 `Enter`，`Composer.InsertText("\n")`）；`Alt+Enter` 运行中优先排队由 Desktop 原生提供。
+- 更新 `enter-newline/verify.ps1 -Deep`：检查仅注册插入换行命令、保留守卫，并确认 `init.js` 不调用 `Commands.Run`、不注册无法工作的命令。
+- 新增 Desktop 2.6.3 配置说明：`Enter` 换行 + `Ctrl+Enter` 插话引导 + `Alt+Enter` 排队要把 `后续消息行为` 设为**加入队列（Queue）**；设置 `引导（Steer）` 则 `Ctrl+Enter` 排队、默认发送按钮保持引导。`Alt+Enter` 插话引导与插话/排队/系统默认命令的独立改键在 2.6.3 上不可用，等待上游提交 API。
+- 记录上游对照：contract 1.22（PR #72499）仍不允许非内置插件调用 `prompt.submit*`，`Composer` 仍无提交方法。
+
 ### 里程碑与版本分配
 
 - 仓库里程碑按已验证的 OpenCode Desktop 版本打 tag：`2.5.1-v0.1.0`（Electron 最后一个版本）、`2.6.1-v0.2.0`、`2.6.3-v0.3.0`；每个 tag 只承诺对应 Desktop 版本的兼容性。

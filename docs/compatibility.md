@@ -11,6 +11,7 @@
 | `@opencode/plugin` `Plugin.define` / `ctx.tool.transform` / `ctx.tool.hook("execute.after")` | 服务端插件 API | 中 | `opencode-lsp` 的 `verify.ps1` 和 `tests/run.ps1` |
 | `ctx.shell.hook("create.before")` / `ctx.tool.transform` | 服务端插件 API | 中 | `msys-shell` 的 `verify.ps1` 和 `tests/test.ps1` |
 | `ctx.tool.namespace` / `options.codemode` | 插件 API | 中 | `opencode-lsp` 的测试与真实会话 |
+| `Commands.Run`（非内置插件只能运行自己的命令；`Composer` 无提交草稿方法） | Psychoscript 插件 API 权限 | 高 | `enter-newline/verify.ps1 -Deep` 检查不调用 `Commands.Run` + 实际按键验证 |
 | 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
 | `BUN_BE_BUN=1` / `opencode-cli.exe x` | OpenCode 内置 Bun 行为 | 中 | `opencode-lsp` 的真实 TS/JSON integration 测试 |
 
@@ -60,7 +61,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
 | 2026-12-16 | 2.5.1 | 2.5.1 | Windows | msys-shell：install + `verify.ps1` + `tests/test.ps1` + 真实 agent shell（bash 5.3 / UCRT64 / gcc） | 通过 |
 | 2026-12-18 | 2.6.1 | 2.6.1 | Windows | 四个窗口插件迁移 Rune / Psychoscript；全局配置登记的 5 个桌面插件 install + `verify -Deep` + lsp 工具调用；`session-overview` 默认启用；`lsp` tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；旧 Electron 无头测试 `Skipped` 并退出 0；`msys-shell` 未在本机安装，仅通过隔离安装/回滚测试（20 通过） | 通过（`msys-shell` 未在本机 2.6.1 安装复核） |
-| 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装 | 通过 |
+| 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装；追加复核发现 `enter-newline` 2.3.0 的 steer/queue/system 因 `Commands.Run` 权限失败，已改为 2.4.0 仅保留插入换行并给出配置表 | 通过（含 `enter-newline` 功能收缩） |
 | 2026-12-19 | 2.6.1 | 2.6.1 | Windows | `msys-shell`：显式 `-BashPath` 安装并启用 + `verify -Deep`；tests 29 通过（有序候选/无效列表不改配置/真实文件身份/API 发现项复用）；agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；GUI 手动改选 PowerShell 后 agent shell 实际走 PowerShell，恢复 bash 后正常 | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
@@ -149,11 +150,13 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 原生 2.6.1 仍保留「会话位置不可用 → 选择目录」恢复提示和 `/api/session/:id/move`；`session-directory` 额外提供常驻的会话标题栏按钮与命令入口。
 - 原生 2.6.1 设置里 `navigation.mode = "sessions"` 可在左侧栏列出最近会话；`session-overview` 恢复旧版左上角「任务全览 / 首页」图标与完整会话管理面板。
 - 2.6.1 没有原生 Home：`opencode-desktop.dll` 中不存在 2.6.3 加入的 `home_button` / `Bind::Home`，因此 2.6.3 文档记录的 `session-overview` 图标重复 / 覆盖和 `Alt+Home` 冲突在 2.6.1 上不存在。
-- Desktop 2.6.1 的 `Settings > Shortcuts > 提示` 会列出 `enter-newline` 的插件命令，并支持原生录制改键和「解除绑定」；`enter-newline` 2.3.0 因此移除自建的「Ctrl+Enter 发送方式」下拉，把按键拆成四个功能命令（默认 `Enter` / `Ctrl/Cmd+Enter` / `Alt+Enter` / 未绑定），由用户按功能分配按键。
+- Desktop 2.6.1 的 `Settings > Shortcuts > 提示` 会列出 `enter-newline` 的插件命令，并支持原生录制改键和「解除绑定」；`enter-newline` 2.3.0 因此移除自建的「Ctrl+Enter 发送方式」下拉，把按键拆成四个功能命令（默认 `Enter` / `Ctrl/Cmd+Enter` / `Alt+Enter` / 未绑定）。其中 `steer` / `queue` / `system` 因 `Commands.Run` 权限限制在 2.6.1 上同样不可用，实际可用的是插入换行；2.4.0 的修正见 2.6.3 节。
 
 ## OpenCode Desktop 2.6.3 的变化
 
-- 2.6.3 仍是 Rune / Psychoscript（contract 1.21）；窗口端插件 API、manifest、槽位和服务端插件 API 未变，`enter-newline`、`net-proxy`、`session-directory`、`opencode-lsp`、`msys-shell` 无需修改。
+- 2.6.3 仍是 Rune / Psychoscript（contract 1.21）；窗口端插件 API、manifest、槽位和服务端插件 API 未变，`net-proxy`、`session-directory`、`opencode-lsp`、`msys-shell` 无需修改。
 - 2.6.3 原生恢复 Home（Sidebar / 标题栏图标，`Alt+Home` / `Cmd+B` 打开 Home，Settings 移到 Home）。`session-overview` 在 2.6.3 上按版本分配为**可选安装、推荐不安装**：它的 `window.overlay` 图标和 `Alt+Home` 命令会与原生 Home 重复或冲突。已安装时无需卸载，在 `Settings > Extensions > Plugins` 关闭 `Session Overview` 并重载 Desktop 即可；只有确实需要插件的全部会话搜索 / 状态筛选面板时才考虑启用。
 - `msys-shell` 的 `install.ps1` / `verify.ps1` 同时识别 Rune 安装布局（根目录 `opencode-cli.exe`、`opencode-desktop.exe`）和 Electron 布局（`resources\opencode-cli.exe`、`OpenCode.exe`），在 2.6.x 上不再因旧路径误报失败。
 - 2.6.3 修复了 Desktop 打开的持久终端使用配置 `shell` 的行为，对 `msys-shell` 有利。
+- **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
+- **Desktop 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。

@@ -1,10 +1,4 @@
 {
   "command.newline": "插入换行",
-  "command.newline.description": "在输入框中插入一个换行（默认 Enter）",
-  "command.steer": "插话发送（引导当前轮次）",
-  "command.steer.description": "会话运行中把后续消息立即插话到当前轮次（默认 Ctrl+Enter）",
-  "command.queue": "加入队列发送",
-  "command.queue.description": "会话运行中把后续消息加入队列，等当前轮次结束后发送（默认 Alt+Enter）",
-  "command.system": "跟随系统设置发送",
-  "command.system.description": "按「后续消息行为」系统设置发送（默认未分配按键）"
+  "command.newline.description": "在输入框中插入一个换行（默认 Enter）"
 }

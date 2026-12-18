@@ -12,18 +12,14 @@
 
 ## Enter 与发送按键
 
-- `enter-newline` 应把输入框按键拆成四个独立功能命令：「插入换行」「插话发送（引导当前轮次）」「加入队列发送」「跟随系统设置发送」。
-- 插件应为「插入换行」默认绑定 `Enter`，并在输入框获得焦点、未处于输入法组词且没有打开选择器时插入换行。
-- 插件应为「插话发送（引导当前轮次）」默认绑定 `Ctrl/Cmd+Enter`，为「加入队列发送」默认绑定 `Alt+Enter`，为「跟随系统设置发送」默认不绑定按键。
-- 用户应能在 `Settings > Shortcuts > 提示` 中为四个功能命令自由分配按键或解除绑定，无需修改插件代码或配置。
+- `enter-newline` 应提供可在 `Settings > Shortcuts > 提示` 中改键或解除绑定的「插入换行」命令，默认绑定 `Enter`。
+- 插件应在输入框获得焦点、未处于输入法组词且没有打开选择器时插入换行，否则返回 `false` 把按键交还客户端。
 - 命令标题不应包含固定键名，以便改键后名称仍然准确。
 - `Shift+Enter` 应继续由客户端作为原生换行快捷键处理。
-- 会话运行中触发「插话发送」应以 steer 方式把后续消息引导到当前轮次。
-- 会话运行中触发「加入队列发送」应把后续消息加入队列，等当前轮次结束后发送。
-- 会话运行中触发「跟随系统设置发送」应按 `Settings > General > 后续消息行为` 的设置投递。
-- 空闲时所有发送功能都应执行普通发送。
-- 插件拦截按键前应检查 `Composer.Active`、`Composer.Focused`、`Composer.Composing` 与 `Composer.Picker` 守卫。
-- 提交命令不可用时，插件应返回 `false` 把按键交还客户端。
+- 插件不应注册依赖内置插件权限才能工作的命令（例如通过 `Commands.Run` 调用 `prompt.submit` 的 steer / queue / system 命令）。
+- 在 Desktop 2.6.3 上，文档应说明原生 `Ctrl/Cmd+Enter` 使用与 `后续消息行为` 相反的投递、`Alt+Enter` 运行中始终优先排队，并给出“Enter 换行 + Ctrl+Enter 插话引导 + Alt+Enter 排队”等目标的设置组合。
+- 文档应说明在 Desktop 2.6.3 上无法让 `Alt+Enter` 插话引导，也无法为插话 / 排队 / 跟随系统设置发送注册独立自定义键位，需等待上游提供受支持的提交 API。
+- 空闲时按任何原生提交键都应执行普通发送。
 
 ## 代理开关
 
@@ -90,6 +86,7 @@
 - 面向 Windows 的 PowerShell 安装/自检/测试脚本应同时兼容 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异集中在 `_compat.ps1`；Linux/macOS 的 CLI/TUI 等其他目标不要求提供 PowerShell 脚本。
 - 变更提交前应运行 `tools/check-public.ps1` 与相关 `verify.ps1 -Deep`。
 - 插件自检应依据文件、配置和关键结构/API 检查判断可加载性，而不是仅凭 OpenCode Desktop 版本号不在列表中就判定失败。
+- 插件自检应检查非特权插件只能使用其权限允许的 API（例如不得依赖 `Commands.Run` 调用内置命令）。
 - 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。
 - `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。

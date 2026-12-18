@@ -315,6 +315,9 @@ $env:BUN_BE_BUN = "1"
 - 2.6.3 原生恢复 Home：侧栏与顶部标签页标题栏加入 `sessions-stack` 图标的 Home 按钮（`shell/view/titlebar.rs` 的 `home_button`），`Bind::Home`（`Alt+Home`）从原来的打开会话搜索改为切换 Home 并聚焦 Home 搜索框；Settings 入口从侧栏/标题栏移到 Home。
 - 这与 2.6.1 的 `session-overview` 插件冲突：插件用 `window.overlay` 固定 `pin` 覆盖搜索按钮位置（标签页布局 `left: 52`），并在 Sidebar 布局标题栏左侧追加图标；2.6.3 在搜索按钮前插入原生 Home 后，固定坐标会错位或与原生 Home 重复，`Alt+Home` 命令也会与原生 `Bind::Home` 重复。因此 2.6.3 上把该插件分配为可选安装、推荐不安装。
 - 2.6.3 修复了 Desktop 打开的持久终端跟随配置 `shell` 的行为；`msys-shell` 的 `install.ps1` / `verify.ps1` 路径探测改为同时识别 Rune（根目录 CLI）与 Electron（`resources\opencode-cli.exe`）布局。
+- Psychoscript 权限：`plugin_host/services/ui_bindings.rs` 的 `CommandsHost::run` 在 `is_privileged_tier(tier)` 为假时（`Tier::User` / `Tier::Package` 等安装/包插件）只允许运行插件自己贡献的命令；调用内置命令（如 `prompt.submit` / `prompt.submit.alternate`）会返回运行时错误。只有 `Tier::Bundled` / `Tier::Dev` / `Tier::Override` 有内置特权（见 `opencode-plugin-runtime/src/capabilities.rs`）。`Composer` 服务（contract 1.21）有只读的 `Delivery()`、`SendAttachment` 和 `InsertText`，没有提交草稿或指定投递方式的方法。
+- 原生提交规则（`session/inbox/send.rs`）：`SubmitMode::Default` 按 `followUpBehavior`（`Steer` / `Queue`）；`SubmitMode::Alternate`（`Mod+Enter`）使用相反投递；`SubmitMode::QueueFirst`（`Alt+Enter`）运行中始终优先加入队列，与系统设置无关；`SubmitMode::InPlace` 不滚动时间线。
+- 因此 `enter-newline` 2.3.0 的 `runDelivery()` 调用 `Commands.Run("prompt.submit*")` 在 2.6.1 / 2.6.3 上失败，按键落回原生处理；2.4.0 只保留 `newline` 命令（`Composer.InsertText("\n")`），其余投递由用户按原生规则配置“后续消息行为”。2026-12-18 上游 `dev` 的 contract 1.22（PR #72499）把 `Commands.Run` 允许列表扩大到部分 UI / `server-write` 命令，但仍未包含 `prompt.submit*`，`Composer` 也仅增加 `Submitted` 信号等观察接口，仍无提交方法。
 
 ## 注意
 

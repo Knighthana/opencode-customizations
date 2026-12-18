@@ -29,12 +29,12 @@ if (Test-Path -LiteralPath $entry) {
     $code = Read-Utf8Text $entry
     Add-Check 'defines a window half' ($code -match 'defineWindow') ''
     Add-Check 'offers newline command with Enter default' ($code -match 'id:\s*"newline"' -and $code -match 'bind:\s*"enter"' -and $code -match 'InsertText\("\\n"\)') ''
-    Add-Check 'offers steer command with Mod+Enter default' ($code -match 'id:\s*"steer"' -and $code -match 'bind:\s*"mod\+enter"' -and $code -match 'runDelivery\("steer"\)') ''
-    Add-Check 'offers queue command with Alt+Enter default' ($code -match 'id:\s*"queue"' -and $code -match 'bind:\s*"alt\+enter"' -and $code -match 'runDelivery\("queue"\)') ''
-    Add-Check 'offers unbound system-default send command' ($code -match 'id:\s*"system"' -and $code -match 'runDelivery\("system"\)') ''
-    Add-Check 'keeps all four functions keyboard-editable' (([regex]::Matches($code, 'editable:\s*true')).Count -ge 4) ''
+    Add-Check 'keeps insert-newline keyboard-editable' ($code -match 'editable:\s*true') ''
     Add-Check 'does not hardcode keys in command titles' (-not ($code -match 'title:\s*tr\("command\.[a-z]+",\s*"[^"]*(Enter|Ctrl|Alt)')) ''
+    Add-Check 'does not call built-in commands via Commands.Run' (-not ($code -match 'Commands\.Run\(')) 'installed plugins may only run their own commands on Desktop 2.6.x'
+    Add-Check 'does not register unworkable steer/queue/system commands' (-not ($code -match 'id:\s*"(steer|queue|system)"')) ''
     if ($Deep) {
+        Add-Check 'guards composer active' ($code -match 'Active\(\)') ''
         Add-Check 'guards IME composition' ($code -match 'Composing\(\)') ''
         Add-Check 'guards composer focus' ($code -match 'Focused\(\)') ''
         Add-Check 'guards picker overlays' ($code -match 'Picker\(\)') ''
