@@ -4,11 +4,18 @@
 
 旧版 OpenCode Desktop 左上角有 `sessions-stack` 图标和 Home 全部会话界面；2.6.1 的 Rune 界面没有保留这个入口。这个插件用 `window.overlay` 槽位把同款图标放回左上角，并用 `AddDialog` 提供「任务全览」面板。
 
+## 版本建议
+
+- **OpenCode Desktop 2.6.1**：**推荐安装并默认启用**。2.6.1 没有原生 Home / 任务全览入口，插件补回左上角图标、`Alt+Home` 和全部会话管理面板。
+- **OpenCode Desktop 2.6.3 及以后**：**可选安装，推荐不安装**。2.6.3 原生恢复了 Home 入口、`Alt+Home` / `Cmd+B` 快捷键，并把 Settings 移到 Home；继续启用本插件会造成左上角或标题栏图标重复 / 覆盖，且 `Alt+Home` 与原生快捷键冲突。
+  - 已经安装的用户：在 `Settings > Extensions > Plugins` 关闭 **Session Overview** 开关，然后按 `Ctrl+R` 或重启 Desktop；需要彻底移除时运行 `install.ps1 -Uninstall`。
+  - 只有确实需要插件的全部会话搜索 / 状态筛选面板时，才在 2.6.3 上考虑启用。
+
 ## 安装
 
 要求：
 
-- OpenCode Desktop 2.6.1+（Psychoscript 插件运行时）；
+- OpenCode Desktop 2.6.1+（Psychoscript 插件运行时）；2.6.3+ 请先看上面的版本建议；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+。
 
 在仓库根目录执行：
@@ -49,6 +56,6 @@ powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 - 列表使用 `Sessions.List({ server: "*" })`，只显示 App 已加载的会话；归档会话是否显示取决于 App 的列表数据。
 - 归档和删除通过服务端 `PATCH/DELETE /api/session/:id` 完成，失败时会弹出错误提示，不会静默假装成功。
 - 依赖 `window.overlay`：Sidebar 布局在标题栏左侧原生图标旁显示图标按钮；顶部标签页布局的标题栏左侧已被原生图标占满，因此在该布局下用任务全览图标替换会话搜索图标的位置（任务全览面板顶部自带会话搜索，搜索功能不会丢失），不占用更新图标或自动化图标。
-- 已在 OpenCode Desktop 2.6.1（Windows）上验证。
+- 已在 OpenCode Desktop 2.6.1（Windows）上验证。在 Desktop 2.6.3 上仍可加载，但原生 Home 已回归，按上面的版本建议应保持禁用。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

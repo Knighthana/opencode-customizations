@@ -42,13 +42,15 @@
 
 ## 任务全览
 
+- `session-overview` 应在 OpenCode Desktop 2.6.1 上作为默认推荐插件安装并启用。
+- 在 OpenCode Desktop 2.6.3 及以后，文档应将 `session-overview` 标注为可选安装、推荐不安装，并说明已安装用户可通过 `Settings > Extensions > Plugins` 禁用或卸载。
 - `session-overview` 应在 Sidebar 布局的标题栏左侧提供独立的任务全览图标，并在顶部标签页布局替换搜索图标位置。
 - 任务全览图标应使用 `sessions-stack` 图标、匹配标题栏背景色并与其他顶栏图标保持水平与垂直居中对齐。
 - 任务全览图标按钮应沿用客户端控件默认的箭头鼠标指针，不设置自定义指针样式。
 - 在顶部标签页布局下，点击任务全览图标应打开任务全览面板，且面板顶部提供会话搜索以保留搜索能力。
 - 任务全览面板应列出全部已加载会话，支持按全部、运行中、需关注筛选及按标题、目录、ID 搜索。
 - 任务全览面板应支持打开、改名、归档、删除会话，并在失败时显示错误提示。
-- 插件应注册 `Alt+Home` 命令用于打开任务全览。
+- 在 OpenCode Desktop 2.6.1 上，`session-overview` 应注册 `Alt+Home` 命令用于打开任务全览。
 
 ## 会话目录
 
@@ -57,6 +59,16 @@
 - 原项目目录不存在时，原生「会话位置不可用/选择目录」流程应继续可用，同时插件按钮保持可用。
 - 移动成功或失败时，插件应通过 Toast 告知用户结果。
 
+## MSYS2 Shell（msys-shell）
+
+- `msys-shell` 应通过 `ctx.shell.hook("create.before")` 让 agent 的 shell 工具使用 MSYS2 bash，并注入 `MSYSTEM`、`PATH`、`BASH_ENV`、`CHERE_INVOKING`。
+- 插件应更新 shell 工具说明，提示模型使用 bash 语法。
+- `install.ps1` 应把插件目录及 `bash` / `msystem` / `envScript` 选项合并进全局 `opencode.json`，设置全局 `shell` 与后台服务环境，并在修改前记录回滚状态。
+- `install.ps1 -Uninstall` 应恢复安装前的 `shell` 配置和后台服务环境，并移除插件条目、状态文件与安装备份。
+- `install.ps1` 与 `verify.ps1` 应同时识别 Rune（根目录 `opencode-cli.exe` / `opencode-desktop.exe`）和 Electron（`resources\opencode-cli.exe` / `OpenCode.exe`）两种 Desktop 安装目录布局。
+- `verify.ps1` 应检查插件文件、全局配置、回滚状态、服务端插件列表和服务环境变量。
+- `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装和回滚，不修改真实配置与后台服务。
+
 ## 文档与维护
 
 - 根 README 应只承担功能索引和快速安装，详细用法与限制放在各条目 README。
@@ -64,6 +76,13 @@
 - 兼容性判定和历史验证样本应记录在 `docs/compatibility.md`。
 - 每个插件目录应包含 `README.md`、`install.ps1`、`verify.ps1` 和插件本体。
 - 变更应记录在 `CHANGELOG.md` 并同步更新 `docs/maintenance.md` 的文档地图。
+- 每个里程碑 tag 应只覆盖一个已验证的 OpenCode Desktop 版本，并明确列出该版本的插件安装建议（推荐 / 默认启用 / 可选 / 推荐不安装）。
+- 里程碑 tag 内的自检与测试应全部通过。
+- 里程碑 tag 内不应保留已知兼容失败或未处理的界面冲突。
+- 对已安装但与当前 Desktop 版本冲突的插件，文档应给出通过 `Settings > Extensions > Plugins` 禁用（需要时卸载）的处理步骤。
 - 脚本应同时兼容 Windows PowerShell 5.1 和 PowerShell 7+，宿主差异集中在 `_compat.ps1`。
 - 变更提交前应运行 `tools/check-public.ps1` 与相关 `verify.ps1 -Deep`。
+- 插件自检应依据文件、配置和关键结构/API 检查判断可加载性，而不是仅凭 OpenCode Desktop 版本号不在列表中就判定失败。
+- 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。
+- `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。

@@ -253,7 +253,7 @@ src/foo.ts:4:14 - error: Type 'boolean' is not assignable to type 'number'.
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 ```
 
-完整测试和测试来源见 [`tests/README.md`](tests/README.md)：
+已在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上复核插件加载与 `lsp_servers` 工具。完整测试和测试来源见 [`tests/README.md`](tests/README.md)：
 
 ```powershell
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1

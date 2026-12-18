@@ -50,7 +50,7 @@
 
 - 根 README 保持短，只做功能索引和快速安装；细节放条目 README。
 - 不在 README 里写仓库内部约定、个人环境、内部规划或实现草稿。
-- 实现细节、调查过程放 `docs/desktop-internals.md`；兼容性判定和历史样本放 `docs/compatibility.md`。
+- 实现细节、调查过程放 `docs/desktop-internals.md`；兼容性判定、验证记录和各 Desktop 版本变化放 `docs/compatibility.md`。
 - 限制要如实写。不要为了显得完整而列一堆“支持的客户端”，读者关心的是自己用的那个能不能用。
 - 不写本机绝对路径、日志原文或任何凭据。
 
@@ -68,24 +68,31 @@
 
 ## 兼容性策略
 
-仓库不维护“支持版本白名单”。版本号不是契约，插件真正依赖的是可检查的结构。OpenCode Desktop 2.6.1+ 使用 Rune / Psychoscript 插件：
+`verify.ps1` 不以 OpenCode Desktop 版本号作为放行条件，也不维护硬编码的“支持版本白名单”：它检查插件实际依赖的结构。但每次 Desktop 升级仍需在新版本上实际复核行为，并按结果更新里程碑 tag 与插件安装分配；`verify.ps1 -Deep` 全绿只表示文件、配置和结构检查通过，不代表界面行为没有冲突。OpenCode Desktop 2.6.1+ 使用 Rune / Psychoscript 插件：
 
 - Psychoscript 窗口半：`plugin.toml`（`id` / `name` / `version` / `contract` / `entry` / `capabilities`）+ `init.js`（`require("@opencode/plugin")` 的 `defineWindow` 和 `require("@opencode/ui")`）；
 - `AddCommand`、`AddComposerPill`、`AddSlot`、`AddDialog`、`AddPopover`、`Sessions`、`Composer`、`Server.RpcAsync` 等契约；
 - 服务端 TypeScript 插件入口（`index.ts`）和 `/api/session/:id/move`、`/api/rpc/...` 等接口；
 - 旧版 Electron 插件（`@opencode/plugin/gui`、`gui-experimental.cjs`、`app.asar` DOM 标记）只作为 2.5.1 及以前的历史兼容记录保留在文档中，不再用于新增插件。
 
-`verify.ps1 -Deep` 检查这些文件和接口结构。全绿即表示文件与配置完整；历史验证样本记录在 [`compatibility.md`](compatibility.md)，不需要每出一个 Desktop 版本就回来改表。
+`verify.ps1 -Deep` 检查这些文件和接口结构。全绿表示当前插件文件与配置完整；是否推荐启用按「版本里程碑」的分配判断，历史验证样本记录在 [`compatibility.md`](compatibility.md)。
 
 Desktop 升级后的处理顺序：
 
-1. 先正常使用一次。行为正确就通常不需要动作。
-2. 想确认或功能异常时，跑对应条目的 `verify.ps1 -Deep` 和行为测试。
-3. 如果 `verify.ps1 -Deep` 报文件、配置或 API 缺失，按 [`compatibility.md`](compatibility.md) 的 2.6.1 节检查 `plugin.toml` / `init.js`、槽位和客户端 API；对话框/菜单空白通常先检查 `ui.row/col/box` 的子节点是否传成了数组。
+1. 先确认当前 Desktop 版本对应的里程碑 tag 与插件安装建议；还没有对应里程碑时按新版本重新评估，不假设旧 tag 的兼容承诺继续成立。
+2. 正常使用一次，并跑对应条目的 `verify.ps1 -Deep`、测试和必要的实际界面确认。
+3. 如果 `verify.ps1 -Deep` 报文件、配置或 API 缺失，按 [`compatibility.md`](compatibility.md) 中对应版本的小节（如 2.6.1 / 2.6.3）检查 `plugin.toml` / `init.js`、槽位和客户端 API；对话框/菜单空白通常先检查 `ui.row/col/box` 的子节点是否传成了数组。
 4. 如果插件完全不在 `Settings > Extensions > Plugins`，说明 Psychoscript 插件加载方式变了，按最新官方文档迁移。
 5. 优先用官方插件 API（当前是 Psychoscript 的 `plugin.toml` + `init.js`），不要直接修改安装包或旧 `app.asar`。
 
 插件失效时应该只失去自己的功能，不能让 Desktop 无法启动。`run()` 里条件不满足就返回 `false`，把按键或操作交还给 App。
+
+## 版本里程碑
+
+- 仓库按已验证的 OpenCode Desktop 版本打 tag，格式 `<desktop-version>-v0.<n>.0`（例如 `2.5.1-v0.1.0`、`2.6.1-v0.2.0`、`2.6.3-v0.3.0`）；每个 tag 只承诺对应 Desktop 版本的兼容性，不提前使用 `v1.0.0` 这类正式版版本号。
+- 打 tag 前必须保证该 tag 下所有相关 `verify.ps1 -Deep`、`tests/` 和 `tools/check-public.ps1` 通过，并实际复核界面行为；`verify` 全绿不能单独作为兼容性结论。tag 内不能保留“已知失败”或“未处理的冲突”。
+- 上游变化导致插件与新版本冲突时，要在该 tag 里给出明确的版本分配：哪些 Desktop 版本推荐安装 / 默认启用，哪些版本可选或推荐不安装，已安装用户如何通过 `Settings > Extensions > Plugins` 禁用（需要时卸载）。README、条目 README、`CHANGELOG.md`、`docs/compatibility.md` 和 tag 说明保持一致。
+- 安装、自检脚本必须跟随当前 Desktop 的安装布局（Electron 2.5.1 及以前 vs Rune 2.6.1+），旧路径只在对应旧版本 tag 中保留，不能带进新版本 tag。
 
 ## 发布前检查
 
@@ -100,6 +107,10 @@ powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
+
+# 旧 Electron 无头测试：Rune 版本提示 Skipped 并退出 0（历史保留）
+powershell -File .\desktop\shared\plugins\enter-newline\tests\test.ps1
+powershell -File .\desktop\shared\plugins\net-proxy\tests\test.ps1
 
 # opencode-lsp 协议与真实语言服务器测试
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1
@@ -116,7 +127,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 | --- | --- |
 | [根 README](../README.md) | 使用者入口：功能、安装、使用、限制 |
 | 各条目 README | 单个插件的完整用法和限制 |
-| [`compatibility.md`](compatibility.md) | 兼容性怎么判定、历史验证记录、升级后的排查流程 |
+| [`compatibility.md`](compatibility.md) | 兼容性怎么判定、历史验证记录、各 Desktop 版本的变化、升级后的排查流程 |
 | [`desktop-internals.md`](desktop-internals.md) | `app.asar` / Rune DLL、GUI/Psychoscript 插件加载、composer DOM、设置存储等调查笔记 |
 | [`requirements.md`](requirements.md) | 功能需求基线，每段用唯一一个「应」描述一条需求 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | 版本变更 |

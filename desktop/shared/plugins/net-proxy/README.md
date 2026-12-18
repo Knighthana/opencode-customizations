@@ -94,7 +94,7 @@ Desktop 升级后如果胶囊消失或插件加载失败：
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 ```
 
-检查内容包括 `plugin.toml` / `init.js` / `index.ts` 是否齐全、manifest 字段与能力声明、全局配置是否指向本目录、服务端插件条目、代理状态文件是否合法，以及 `-Deep` 的 ComposerPill/RPC 契约。全部 `PASS` 说明文件与配置完整；界面上的胶囊和菜单还需要实际点一次确认。
+检查内容包括 `plugin.toml` / `init.js` / `index.ts` 是否齐全、manifest 字段与能力声明、全局配置是否指向本目录、服务端插件条目、代理状态文件是否合法，以及 `-Deep` 的 ComposerPill/RPC 契约。全部 `PASS` 说明文件与配置完整；界面上的胶囊和菜单还需要实际点一次确认。已在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上复核 `verify.ps1 -Deep`。
 
 ## 限制
 

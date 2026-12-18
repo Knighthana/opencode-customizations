@@ -73,6 +73,6 @@ powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 - 失效时插件只失去对应贡献，不会让 Desktop 无法启动；`verify.ps1 -Deep` 可以定位文件、配置或 API 层的问题。
 - 输入框获得焦点时必须由 `Composer.Active()`、`Composer.Focused()` 守卫；选择器和 IME 组词中不拦截。
 - 补全列表是否打开由 App 自行处理，插件在 `Composer.Picker()` 非空时返回 `false` 交出按键。
-- 已在 OpenCode Desktop 2.6.1（Windows）上验证。
+- 已在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上验证。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

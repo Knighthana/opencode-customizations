@@ -77,4 +77,5 @@ if ($Uninstall) {
     Write-Host "  $pluginPath"
     Write-Host "Next: open Settings > Extensions > Plugins, enable/trust Session Overview if asked, or restart OpenCode Desktop."
     Write-Host "The overview icon appears at the top-left; shortcut: Alt+Home."
+    Write-Host "Note: OpenCode Desktop 2.6.3+ already restores native Home and Alt+Home. On 2.6.3+ this plugin is optional and not recommended; if already installed, disable Session Overview in Settings > Extensions > Plugins."
 }

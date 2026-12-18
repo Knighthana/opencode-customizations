@@ -11,7 +11,7 @@
 
 ## 要求
 
-- Windows + OpenCode Desktop；
+- Windows + OpenCode Desktop 2.5.1（Electron）或 2.6.1+（Rune）；脚本同时识别两种安装目录布局；
 - 已安装 MSYS2，能找到 `<msys2>\usr\bin\bash.exe`；
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+；
 - 请在**普通终端**里运行安装/卸载脚本，不要在 OpenCode 的内置终端或 shell 工具里运行。

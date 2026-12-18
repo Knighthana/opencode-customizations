@@ -47,6 +47,6 @@ powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 - 依赖 Psychoscript 的 `Workspace.PickDirectoryAsync`、`Server.RequestAsync` 与 `session.header` 槽位；Desktop 大版本升级后可能需要调整。
 - 只能移动 App 当前列出的会话；非本机服务器或只读服务器不支持写入/移动。
 - 正在运行中的会话可能需要在一步结束后才能安全移动；失败时以 Toast 显示服务端错误。
-- 已在 OpenCode Desktop 2.6.1（Windows）上验证。
+- 已在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上验证。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

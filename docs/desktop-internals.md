@@ -1,6 +1,6 @@
 # OpenCode Desktop internals（调查笔记）
 
-这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
+这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
 
 ## 安装位置（Windows）
 
@@ -120,7 +120,7 @@ opencode-cli.exe api get "/api/plugin/gui?id=<id>"
   第一轮消息发出之前没有 session，所以插件胶囊不会出现。
 - 新会话 composer 的容器标记是 `data-slot="new-session-composer"`；app 自己
   （pin board 定位）也会查询它。`net-proxy` 把未建会话时的开关挂在这个容器里。
-- 对应的行为测试：`desktop/shared/plugins/net-proxy/tests/test.ps1`。
+- 对应的行为测试（Electron 历史测试，Rune 版本会跳过）：`desktop/shared/plugins/net-proxy/tests/test.ps1`。
 
 ## 内置 Bun
 
@@ -267,7 +267,14 @@ $env:BUN_BE_BUN = "1"
 - 后续消息（插话）投递：系统 `Settings > General > 后续消息行为`（`followUpBehavior`）只控制默认的 `引导 / 加入队列`；命令表里有 `prompt.submit`、`prompt.submit.alternate`（与系统默认相反）、`prompt.submit.first` 等，但快捷键页不单独列出这些 prompt 提交命令。`enter-newline` 用 `Composer.Delivery()` 判断当前默认投递，再决定调用 `prompt.submit` 还是 `prompt.submit.alternate`。
 - 插件命令可改键：`CommandsService` 只有 `Run(commandId, input?)` 和 `Keybind(commandId)`（只读有效键位），没有写键位 API。通过 `AddCommand`（`section: "prompt"`、`editable: true`）发布的插件命令会自动出现在 `Settings > Shortcuts（快捷键） > 提示` 分组，按功能名列出有效键位，点击后可录制新按键或「解除绑定」。用户覆盖值存在 SQLite `state` 的 `settings.v3` → `keybinds`（命令 id 形如 `<plugin>.<id>`，初始为 `{}`）。`hidden: true` 只隐藏命令面板条目，不影响快捷键页展示；没有 `bind` 的命令也会以「未设置」列出。`enter-newline` 2.3.0 据此提供四个可改键功能（插入换行 / 插话发送 / 加入队列发送 / 跟随系统设置发送），命令标题不写死键名。
 
+## OpenCode Desktop 2.6.3（Rune）调查笔记
+
+- 2.6.3 仍是 Rune / Psychoscript（contract 1.21），`opencode-desktop.dll` 里的插件 API、manifest 字段和槽位与 2.6.1 一致；安装目录仍是根目录 `opencode-desktop.exe` / `opencode-desktop.dll` / `opencode-cli.exe`。
+- 2.6.3 原生恢复 Home：侧栏与顶部标签页标题栏加入 `sessions-stack` 图标的 Home 按钮（`shell/view/titlebar.rs` 的 `home_button`），`Bind::Home`（`Alt+Home`）从原来的打开会话搜索改为切换 Home 并聚焦 Home 搜索框；Settings 入口从侧栏/标题栏移到 Home。
+- 这与 2.6.1 的 `session-overview` 插件冲突：插件用 `window.overlay` 固定 `pin` 覆盖搜索按钮位置（标签页布局 `left: 52`），并在 Sidebar 布局标题栏左侧追加图标；2.6.3 在搜索按钮前插入原生 Home 后，固定坐标会错位或与原生 Home 重复，`Alt+Home` 命令也会与原生 `Bind::Home` 重复。因此 2.6.3 上把该插件分配为可选安装、推荐不安装。
+- 2.6.3 修复了 Desktop 打开的持久终端跟随配置 `shell` 的行为；`msys-shell` 的 `install.ps1` / `verify.ps1` 路径探测改为同时识别 Rune（根目录 CLI）与 Electron（`resources\opencode-cli.exe`）布局。
+
 ## 注意
 
-- 这些是 2.3.0–2.6.1 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
+- 这些是 2.3.0–2.6.3 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
 - 不要把个人机器的绝对路径、token、日志内容提交到本仓库。

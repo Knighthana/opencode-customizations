@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased — 2026-12-18
+## Desktop 2.6.3 — 2026-12-18
+
+### 里程碑与版本分配
+
+- 仓库里程碑按已验证的 OpenCode Desktop 版本打 tag：`2.5.1-v0.1.0`（Electron 最后一个版本）、`2.6.1-v0.2.0`、`2.6.3-v0.3.0`；每个 tag 只承诺对应 Desktop 版本的兼容性。
+- Desktop 2.6.3 原生恢复 Home、`Alt+Home` / `Cmd+B` 与 Home 上的 Settings；`session-overview` 对 2.6.3 改为**可选安装、推荐不安装**。已安装用户请在 `Settings > Extensions > Plugins` 禁用 `Session Overview`（或运行 `install.ps1 -Uninstall` 卸载），避免图标重复 / 覆盖和 `Alt+Home` 快捷键冲突。
+- `msys-shell` 的 `install.ps1` / `verify.ps1` 同时识别 Rune 安装布局（根目录 `opencode-cli.exe`、`opencode-desktop.exe`）和 Electron 布局（`resources\opencode-cli.exe`、`OpenCode.exe`），修复 Rune 版本上的旧路径误报（`CLI reachable` / `Server lists msys-shell`）。
+- 在 Desktop 2.6.3 上复核：6 个插件服务端 active，`plugin_trust` 保留；全部 6 个 `verify.ps1 -Deep` 通过（含 `msys-shell`），`lsp.servers` 可用。
+- 修正兼容性策略表述：`verify.ps1` 不以版本号作为放行条件，仍按文件、配置和结构检查；但每次 Desktop 升级都必须实际复核行为并更新里程碑分配，`verify -Deep` 全绿不等于界面行为无冲突。
+- 修复安装脚本首次备份逻辑：`enter-newline`、`lsp`、`msys-shell` 不再在重复安装时覆盖最初的 `opencode.json` 备份。
+- 修复 `lsp/tests/run.ps1` 只查找旧 `resources\opencode-cli.exe` 的问题，兼容 Rune 根目录 CLI 与 Electron 布局；Electron 时代的 `enter-newline` / `net-proxy` 无头行为测试在 Rune 树上提示 `Skipped` 并退出 0。
+
+## Desktop 2.6.1 — 2026-12-18
 
 ### OpenCode Desktop 2.6.1（Rune / Psychoscript）
 

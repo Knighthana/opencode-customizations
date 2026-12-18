@@ -5,11 +5,21 @@
 - **enter-newline**：让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话、`Alt+Enter` 加入队列；四个功能都能在系统快捷键页自由改键。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
-- **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。
+- **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装。
 - **session-directory**：在会话标题栏加「更改目录」按钮（快捷键 `Ctrl+Shift+D`），通过原生目录选择器和 `/api/session/:id/move` 把当前会话移动到另一个目录；原项目目录消失时也能用。
 - **msys-shell**（Windows）：让 agent 的 shell 工具和内置终端使用 MSYS2 bash，并可一键安装、回滚。
 
-六个插件可以单独安装，也可以一起装。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
+各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。如果你不用 OpenCode Desktop，这个仓库目前没有你能用的东西。
+
+## 版本与里程碑
+
+不同 OpenCode Desktop 版本对应的插件组合不同，先按你的 Desktop 版本选择：
+
+| Tag | OpenCode Desktop | 安装建议 |
+| --- | --- | --- |
+| `2.5.1-v0.1.0` | 2.5.1（Electron，最后一个 2.5.x） | `enter-newline`、`net-proxy`、`opencode-lsp`、`msys-shell` |
+| `2.6.1-v0.2.0` | 2.6.1（Rune / Psychoscript） | 六个插件全部安装并启用；`session-overview` 默认开启（2.6.1 没有原生 Home） |
+| `2.6.3-v0.3.0` | 2.6.3（Rune / Psychoscript） | 推荐 `enter-newline`、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`session-overview` 为**可选安装、推荐不安装**（原生 Home 与 `Alt+Home` 已回归）；已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview` |
 
 ## 我该装哪个？
 
@@ -21,7 +31,7 @@
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
 | 想要编辑器里的红波浪线、补全和跳转面板 | 这个仓库没有，需要 IDE |
-| 想在窗口左上角集中搜索、打开、改名、归档或删除全部会话 | `session-overview` |
+| 想在窗口左上角集中搜索、打开、改名、归档或删除全部会话（仅 Desktop 2.6.1） | `session-overview`（2.6.3 起原生 Home 已回归，不推荐安装） |
 | 原项目目录被删除或移动后，想把当前会话换到另一个目录 | `session-directory` |
 | Windows 上想让 agent 用 MSYS2 bash 而不是 PowerShell，并且要求可卸载回滚 | `msys-shell` |
 
@@ -48,7 +58,7 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 # V2 的 LSP 工具与编辑后自动诊断
 powershell -File .\desktop\shared\plugins\lsp\install.ps1
 
-# 左上角「任务全览」图标和全部会话管理界面
+# 左上角「任务全览」图标和全部会话管理界面（仅 Desktop 2.6.1 推荐；2.6.3 起可选、推荐不装）
 powershell -File .\desktop\shared\plugins\session-overview\install.ps1
 
 # 会话标题栏「更改目录」按钮
@@ -121,7 +131,7 @@ OpenCode Desktop 的模型请求、WebFetch、WebSearch 都发在同一个服务
 
 在窗口左上角恢复「任务全览」入口：点击图标或按 `Alt+Home`，在一个面板里搜索、打开、改名、归档或删除全部会话。
 
-完整说明和界面限制见 [`session-overview/README.md`](desktop/shared/plugins/session-overview/README.md)。
+仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装，已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview`。完整说明和界面限制见 [`session-overview/README.md`](desktop/shared/plugins/session-overview/README.md)。
 
 ## session-directory
 
@@ -148,7 +158,7 @@ powershell -File .\desktop\shared\plugins\session-directory\verify.ps1 -Deep
 powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 ```
 
-全部 `PASS` 说明当前版本仍然兼容。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试针对 Electron DOM 版本，OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
+全部 `PASS` 说明文件和配置完整，不代表所有插件都推荐启用：`session-overview` 在 Desktop 2.6.3 上仍能加载，但推荐在 `Settings > Extensions > Plugins` 禁用（见[版本与里程碑](#版本与里程碑)）。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试只适用于 Electron 版本，在 Rune 版本会提示 `Skipped` 并跳过；OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
 
 ```powershell
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1

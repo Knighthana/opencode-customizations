@@ -2,9 +2,7 @@
 
 ## 兼容性怎么判定
 
-这个仓库不维护“支持版本白名单”。插件真正依赖的是少量可检查的结构，而不是某个
-版本号。Desktop 2.6.1 起，窗口端插件使用 Psychoscript，服务端插件继续使用
-TypeScript 插件 API：
+`verify.ps1` 不以 OpenCode Desktop 版本号作为放行条件，也不维护硬编码的“支持版本白名单”：它检查插件实际依赖的文件、配置和结构。但版本号并非无关紧要——上游运行时、界面或行为的改变仍需要在新版本上实际复核，并据此更新里程碑 tag 与插件安装建议。Desktop 2.6.1 起，窗口端插件使用 Psychoscript，服务端插件继续使用 TypeScript 插件 API：
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
@@ -16,8 +14,7 @@ TypeScript 插件 API：
 | 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
 | `BUN_BE_BUN=1` / `opencode-cli.exe x` | OpenCode 内置 Bun 行为 | 中 | `opencode-lsp` 的真实 TS/JSON integration 测试 |
 
-`verify.ps1 -Deep` 全绿即表示当前 Desktop 兼容。**版本号与兼容性判断无关**，
-所以 Desktop 更新后不需要回来改版本表，只需要（想确认时）跑一次自检。
+`verify.ps1 -Deep` 全绿表示当前 Desktop 上的结构检查通过，**不等于所有功能和界面行为都没有冲突**。版本号不作为 `verify` 的放行条件，但仓库按已验证的 OpenCode Desktop 版本打里程碑 tag，并在 README「版本与里程碑」中明确各 tag 的插件安装分配（推荐安装 / 默认启用 / 可选 / 推荐不安装），规则见 [`maintenance.md`](maintenance.md)。
 
 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯。
 Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 检查安装状态、插件加载和服务环境。
@@ -49,7 +46,9 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 `BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` 仍然让 bash 可运行；`verify.ps1`
 的 `Server lists msys-shell` 会失败并提示需要更新插件。
 
-## 验证记录（历史样本，不要求逐版本补充）
+## 验证记录
+
+每个里程碑 tag 对应的 Desktop 版本应有验证记录；没有行为或接口变化的补丁版本可以只记录实际复核过的版本。
 
 | 日期 | Desktop | CLI | 平台 | 验证内容 | 结果 |
 | --- | --- | --- | --- | --- | --- |
@@ -59,6 +58,8 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-04 | 2.4.4 | 2.4.4 | Windows | net-proxy：`verify -Deep` + 27 项新会话页行为测试 | 通过 |
 | 2026-12-10 | 2.5.1 | 2.5.1 | Windows | enter-newline：`verify -Deep` + 22 项行为测试；net-proxy：`verify -Deep` | 通过 |
 | 2026-12-16 | 2.5.1 | 2.5.1 | Windows | msys-shell：install + `verify.ps1` + `tests/test.ps1` + 真实 agent shell（bash 5.3 / UCRT64 / gcc） | 通过 |
+| 2026-12-18 | 2.6.1 | 2.6.1 | Windows | 六个插件迁移 Rune / Psychoscript + install + `verify -Deep` + lsp 工具调用；`session-overview` 默认启用 | 通过 |
+| 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装 | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -97,8 +98,8 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 
 ## Desktop 升级后的流程
 
-1. 先正常使用一次；如果功能正常，通常不需要动作。
-2. 想确认就跑（5.1 和 7+ 都可以）：
+1. 先确认当前 Desktop 版本对应的里程碑 tag 和插件安装建议（README「版本与里程碑」）；还没有对应里程碑时，按新版本重新评估，不沿用旧 tag 的兼容承诺。
+2. 正常使用一次，并跑自检、测试和必要的实际界面确认（5.1 和 7+ 都可以）：
 
    ```powershell
    powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
@@ -111,7 +112,7 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
    powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
    ```
 
-   旧版 Electron 插件（2.5.1 及以前）的无头浏览器行为测试 `tests/test.ps1` 不属于当前 2.6.1 流程；Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证。
+   旧版 Electron 插件（2.5.1 及以前）的无头浏览器行为测试 `tests/test.ps1` 仅作为历史测试保留，在 Rune 版本会提示 `Skipped` 并跳过；当前流程改用 `verify.ps1 -Deep` 和实际界面验证。
 
 3. 按结果处理：
 
@@ -128,9 +129,10 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 
 ## 兼容性策略
 
-- 插件只依赖少量、可检查的内部结构，并对缺失的 API/槽位做防御性判断：条件不满足就放弃处理，把按键或操作交还给 App；
+- `verify.ps1` 不按版本号拦截，而是检查插件实际依赖的少量内部结构，并对缺失的 API/槽位做防御性判断：条件不满足就放弃处理，把按键或操作交还给 App；
+- `verify.ps1 -Deep` 全绿只证明结构与配置检查通过，不能替代实际界面行为验证；
+- 每次 OpenCode Desktop 升级都应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议和兼容性文档；
 - 加载失败时 App 只失去这个插件的贡献，不会启动失败；
-- 版本号只作为诊断信息，不作为放行条件；
 - LSP 服务器启动失败、超时或没有安装时，只跳过诊断，不影响编辑和其他工具；
 - 如果插件 API 发生破坏性变化，优先按官方文档迁移，而不是继续依赖旧接口。
 
@@ -145,3 +147,10 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 原生 2.6.1 仍保留「会话位置不可用 → 选择目录」恢复提示和 `/api/session/:id/move`；`session-directory` 额外提供常驻的会话标题栏按钮与命令入口。
 - 原生 2.6.1 设置里 `navigation.mode = "sessions"` 可在左侧栏列出最近会话；`session-overview` 恢复旧版左上角「任务全览 / 首页」图标与完整会话管理面板。
 - Desktop 2.6.1 的 `Settings > Shortcuts > 提示` 会列出 `enter-newline` 的插件命令，并支持原生录制改键和「解除绑定」；`enter-newline` 2.3.0 因此移除自建的「Ctrl+Enter 发送方式」下拉，把按键拆成四个功能命令（默认 `Enter` / `Ctrl/Cmd+Enter` / `Alt+Enter` / 未绑定），由用户按功能分配按键。
+
+## OpenCode Desktop 2.6.3 的变化
+
+- 2.6.3 仍是 Rune / Psychoscript（contract 1.21）；窗口端插件 API、manifest、槽位和服务端插件 API 未变，`enter-newline`、`net-proxy`、`session-directory`、`opencode-lsp`、`msys-shell` 无需修改。
+- 2.6.3 原生恢复 Home（Sidebar / 标题栏图标，`Alt+Home` / `Cmd+B` 打开 Home，Settings 移到 Home）。`session-overview` 在 2.6.3 上按版本分配为**可选安装、推荐不安装**：它的 `window.overlay` 图标和 `Alt+Home` 命令会与原生 Home 重复或冲突。已安装时无需卸载，在 `Settings > Extensions > Plugins` 关闭 `Session Overview` 并重载 Desktop 即可；只有确实需要插件的全部会话搜索 / 状态筛选面板时才考虑启用。
+- `msys-shell` 的 `install.ps1` / `verify.ps1` 同时识别 Rune 安装布局（根目录 `opencode-cli.exe`、`opencode-desktop.exe`）和 Electron 布局（`resources\opencode-cli.exe`、`OpenCode.exe`），在 2.6.x 上不再因旧路径误报失败。
+- 2.6.3 修复了 Desktop 打开的持久终端使用配置 `shell` 的行为，对 `msys-shell` 有利。
