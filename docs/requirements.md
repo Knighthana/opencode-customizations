@@ -17,8 +17,9 @@
 - 命令标题不应包含固定键名，以便改键后名称仍然准确。
 - `Shift+Enter` 应继续由客户端作为原生换行快捷键处理。
 - 插件不应注册依赖内置插件权限才能工作的命令（例如通过 `Commands.Run` 调用 `prompt.submit` 的 steer / queue / system 命令）。
-- 在 Desktop 2.6.3 上，文档应说明原生 `Ctrl/Cmd+Enter` 使用与 `后续消息行为` 相反的投递、`Alt+Enter` 运行中始终优先排队，并给出“Enter 换行 + Ctrl+Enter 插话引导 + Alt+Enter 排队”等目标的设置组合。
-- 文档应说明在 Desktop 2.6.3 上无法让 `Alt+Enter` 插话引导，也无法为插话 / 排队 / 跟随系统设置发送注册独立自定义键位，需等待上游提供受支持的提交 API。
+- 在 Desktop 2.6.1 / 2.6.3 上，文档应说明原生 `Ctrl/Cmd+Enter` 使用与 `后续消息行为` 相反的投递、`Alt+Enter` 运行中始终优先排队，并给出“Enter 换行 + Ctrl+Enter 插话引导 + Alt+Enter 排队”等目标的设置组合。
+- 文档应说明在 Desktop 2.6.1 / 2.6.3 上无法让 `Alt+Enter` 插话引导，也无法为插话 / 排队 / 跟随系统设置发送注册独立自定义键位，需等待上游提供受支持的提交 API。
+- `enter-newline/install.ps1` 的提示文字应反映 2.4.0 只提供可改键的「插入换行」，其余提交键遵循 Desktop 2.6.1 / 2.6.3 原生规则，不宣传已移除的 `Ctrl+Enter` 发送或插话 / 排队命令。
 - 空闲时按任何原生提交键都应执行普通发送。
 
 ## 代理开关
@@ -60,6 +61,7 @@
 - `msys-shell` 应在当前选中的 shell 指向插件配置的 MSYS2 bash 时，通过 `ctx.shell.hook("create.before")` 注入 `MSYSTEM`、`PATH`、`BASH_ENV`、`CHERE_INVOKING`，不得覆盖用户改选的其他 shell。
 - 插件应在 shell 工具说明中说明 MSYS2 bash 的语法及适用条件，不把未选中的 shell 描述为当前 shell。
 - `install.ps1` 应把插件目录及 `bash` / `msystem` / `envScript` 选项合并进全局 `opencode.json`，设置全局 `shell` 与后台服务环境，并在修改前记录回滚状态。
+- 文档应说明 Desktop 2.6.1 的持久终端处理器尚未读取配置的 `shell`（到 2.6.3 才修复）；2.6.1 上插件保证 agent shell 与命令插值使用 MSYS2 bash，2.6.3+ 的持久终端也跟随配置。
 - `install.ps1` 应接受有序的 `-BashPath` 候选列表，并在发现阶段收集显式列表、已有配置与状态、`MSYS2_ROOT`、常见目录和 PATH 等来源，不在发现阶段提前裁剪。
 - 候选选择应逐项校验并跳过无效项，优先按用户给定顺序选取第一个有效项。
 - 用户显式候选列表全部无效时，安装应报错且不改配置，不静默改用自动发现结果。

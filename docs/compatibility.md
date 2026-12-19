@@ -66,6 +66,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-18 | 2.6.1 | 2.6.1 | Windows | 四个窗口插件迁移 Rune / Psychoscript；全局配置登记的 5 个桌面插件 install + `verify -Deep` + lsp 工具调用；`session-overview` 默认启用；`lsp` tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；旧 Electron 无头测试 `Skipped` 并退出 0；`msys-shell` 未在本机安装，仅通过隔离安装/回滚测试（20 通过） | 通过（`msys-shell` 未在本机 2.6.1 安装复核） |
 | 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装；追加复核发现 `enter-newline` 2.3.0 的 steer/queue/system 因 `Commands.Run` 权限失败，已改为 2.4.0 仅保留插入换行并给出配置表 | 通过（含 `enter-newline` 功能收缩） |
 | 2026-12-19 | 2.6.1 | 2.6.1 | Windows | `msys-shell`：显式 `-BashPath` 安装并启用 + `verify -Deep`；tests 29 通过（有序候选/无效列表不改配置/真实文件身份/API 发现项复用）；agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；GUI 手动改选 PowerShell 后 agent shell 实际走 PowerShell，恢复 bash 后正常 | 通过 |
+| 2026-12-20 | 2.6.1 | 2.6.1 | Windows | 按上游 `v2.6.1` 源码复核原生提交键位与 `Commands.Run` 拒绝；6 个插件 `verify -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；`Settings > Shortcuts` 搜索「换行」仅显示 `enter-newline` 的「插入换行」默认 `Enter`；界面重置残留 keybind 后 `settings.v3.keybinds = {}`；确认 2.6.1 持久终端不读取配置 `shell` | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -154,15 +155,17 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 原生 2.6.1 设置里 `navigation.mode = "sessions"` 可在左侧栏列出最近会话；`session-overview` 恢复旧版左上角「任务全览 / 首页」图标与完整会话管理面板。
 - 2.6.1 没有原生 Home：`opencode-desktop.dll` 中不存在 2.6.3 加入的 `home_button` / `Bind::Home`，因此 2.6.3 文档记录的 `session-overview` 图标重复 / 覆盖和 `Alt+Home` 冲突在 2.6.1 上不存在。
 - Desktop 2.6.1 的 `Settings > Shortcuts > 提示` 会列出 `enter-newline` 的插件命令，并支持原生录制改键和「解除绑定」；`enter-newline` 2.3.0 因此移除自建的「Ctrl+Enter 发送方式」下拉，把按键拆成四个功能命令（默认 `Enter` / `Ctrl/Cmd+Enter` / `Alt+Enter` / 未绑定）。其中 `steer` / `queue` / `system` 因 `Commands.Run` 权限限制在 2.6.1 上同样不可用，实际可用的是插入换行；2.4.0 的修正见 2.6.3 节。
+- Desktop 2.6.1 的原生提交键位已按上游 `v2.6.1` 源码（`opencode-ui/src/keymap/mod.rs`、`shell/view/composer.rs`、`session/inbox/send.rs`）复核，与 2.6.3 一致：`Ctrl+Enter` = `prompt.submit.alternate`（与 `后续消息行为` 相反）；`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队）；`Alt+Shift+Enter`（Windows/Linux）= `prompt.submit.inPlace`（默认投递、不滚动时间线）；`prompt.dictate` = `Ctrl+Shift+M`。2.6.3 节的 `enter-newline` 推荐配置同样适用于 2.6.1。
+- Desktop 2.6.1 的持久终端处理器 `persistentPty.create` 尚未读取位置配置的 `shell`（2.6.3 才加入 `configuredShell`）；因此 `msys-shell` 在 2.6.1 上保证 agent shell / 命令插值 / 服务环境走 MSYS2，但内置持久终端不跟随全局 `shell`。
 
 ## OpenCode Desktop 2.6.3 的变化
 
 - 2.6.3 仍是 Rune / Psychoscript（contract 1.21）；窗口端插件 API、manifest、槽位和服务端插件 API 未变，`net-proxy`、`session-directory`、`opencode-lsp`、`msys-shell` 无需修改。
 - 2.6.3 原生恢复 Home（Sidebar / 标题栏图标，`Alt+Home` / `Cmd+B` 打开 Home，Settings 移到 Home）。`session-overview` 在 2.6.3 上按版本分配为**可选安装、推荐不安装**：它的 `window.overlay` 图标和 `Alt+Home` 命令会与原生 Home 重复或冲突。已安装时无需卸载，在 `Settings > Extensions > Plugins` 关闭 `Session Overview` 并重载 Desktop 即可；只有确实需要插件的全部会话搜索 / 状态筛选面板时才考虑启用。
 - `msys-shell` 的 `install.ps1` / `verify.ps1` 同时识别 Rune 安装布局（根目录 `opencode-cli.exe`、`opencode-desktop.exe`）和 Electron 布局（`resources\opencode-cli.exe`、`OpenCode.exe`），在 2.6.x 上不再因旧路径误报失败。
-- 2.6.3 修复了 Desktop 打开的持久终端使用配置 `shell` 的行为，对 `msys-shell` 有利。
+- 2.6.3 在 `packages/server/src/handlers/persistent-pty.ts` 为 `persistentPty.create` 加入 `configuredShell`（`ShellSelect.resolve({ priority: "config" })`），修复 Desktop 打开的持久终端跟随配置 `shell` 的行为，对 `msys-shell` 有利；2.6.1 上该处理器没有这段逻辑，持久终端不跟随配置的 `shell`。
 - **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
-- **Desktop 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
+- **Desktop 2.6.1 / 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.1 / 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
 
 ## CLI / TUI 键位的版本差异
 

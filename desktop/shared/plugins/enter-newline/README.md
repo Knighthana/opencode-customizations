@@ -7,17 +7,18 @@
 `prompt.submit*` 命令，也没有“按指定投递方式提交草稿”的接口，所以插话、加入队列和
 跟随系统设置发送改由 Desktop 原生按键处理；配置方法见下一节。
 
-## Desktop 2.6.3 上怎么配
+## Desktop 2.6.1 / 2.6.3 上怎么配
 
-先了解 Desktop 2.6.3 的原生提交规则（`Settings > General > 后续消息行为`，下文简称
-“后续消息行为”）：
+先了解 Desktop 2.6.1 与 2.6.3 的原生提交规则（`Settings > General > 后续消息行为`，下文简称
+“后续消息行为”；两版行为一致）：
 
-| 操作 | Desktop 2.6.3 原生行为 |
+| 操作 | Desktop 2.6.1 / 2.6.3 原生行为 |
 | --- | --- |
 | `Enter` | 默认提交方式：按“后续消息行为”引导或加入队列；被下面的“插入换行”命令拦截时插入换行 |
 | `Shift+Enter` | 原生换行 |
 | `Ctrl+Enter` / `Cmd+Enter` | 与“后续消息行为”**相反**的投递：设置是“引导”时排队，设置是“加入队列”时引导 |
-| `Alt+Enter` | **始终**优先加入队列（运行中排队，不看“后续消息行为”） |
+| `Alt+Enter` | 运行中**始终**优先加入队列（不看“后续消息行为”） |
+| `Alt+Shift+Enter`（Windows/Linux） | 原生原地提交：按默认投递，但不把已向上滚动的时间线拉回底部 |
 | 输入框发送按钮 / 其他默认提交 | 按“后续消息行为”投递 |
 
 按你想要的效果选择配置：
@@ -27,7 +28,7 @@
 | `Enter` 换行、`Ctrl+Enter` 运行中插话引导、`Alt+Enter` 运行中加入队列 | **加入队列（Queue）** | 保留插件的 `Enter` 换行；`Ctrl+Enter` 走原生反向投递变为引导；`Alt+Enter` 原生排队。代价是界面发送按钮等默认提交在运行中也会排队 |
 | `Enter` 换行、`Ctrl+Enter` 加入队列（不追求用键盘直接插话） | **引导（Steer）** | `Ctrl+Enter` 走原生反向投递变为排队；`Alt+Enter` 始终排队；默认发送按钮保持引导 |
 | `Enter` 作为原生发送键（按后续消息行为）、`Ctrl+Enter` 加入队列 | **引导（Steer）**，并在 `Settings > Shortcuts > 提示` 清除或改掉「插入换行」的 `Enter` 绑定（或禁用插件） | 释放 `Enter` 后回到 Desktop 原生默认行为 |
-| 任意键触发插话 / 加入队列 / 跟随系统设置发送，或让 `Alt+Enter` 插话引导 | 2.6.3 暂不支持 | 需要上游提供受支持的提交 API 或允许插件调用 `prompt.submit*`，见 [`docs/compatibility.md`](../../../../docs/compatibility.md) |
+| 任意键触发插话 / 加入队列 / 跟随系统设置发送，或让 `Alt+Enter` 插话引导 | 2.6.1 / 2.6.3 暂不支持 | 需要上游提供受支持的提交 API 或允许插件调用 `prompt.submit*`，见 [`docs/compatibility.md`](../../../../docs/compatibility.md) |
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
@@ -49,7 +50,7 @@
 3. 点击右侧的快捷键按钮，录制新按键，或点「解除绑定」。
 
 解除绑定后 `Enter` 恢复 Desktop 自己的默认提交行为。键位保存在 Desktop 的设置
-（`settings.v3.keybinds`）里，不写进 `opencode.json`。2.6.3 上不能再自定义“插话
+（`settings.v3.keybinds`）里，不写进 `opencode.json`。2.6.1 / 2.6.3 上不能再自定义“插话
 发送 / 加入队列发送 / 跟随系统设置发送”的独立键位，原因见上一节和“限制”。
 
 ## 安装
@@ -58,7 +59,7 @@
 
 - OpenCode Desktop 2.6.1+（Rune / Psychoscript 插件运行时，`plugin.toml` + `init.js`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
-- Desktop 2.6.3 上请先按上面的配置表调整“后续消息行为”。
+- Desktop 2.6.1 / 2.6.3 上请先按上面的配置表调整“后续消息行为”。
 
 在仓库根目录执行：
 
@@ -68,7 +69,8 @@ powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 
 脚本会把插件目录的绝对路径加入 `%USERPROFILE%\.config\opencode\opencode.json`，
 保留已有的插件条目，并且只在第一次修改前备份为 `opencode.json.bak`。用 PowerShell 7+
-的话，把命令里的 `powershell` 换成 `pwsh`。
+的话，把命令里的 `powershell` 换成 `pwsh`。安装结束时输出的按键提示按 Desktop 2.6.1 /
+2.6.3 的原生规则说明。
 
 然后在 `Settings > Extensions > Plugins` 里启用 `Enter Newline`（首次启用或插件文件
 变化后会要求确认信任），或按 `Ctrl+R` / 重启应用。启用后「插入换行」会出现在
@@ -100,18 +102,19 @@ powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 
 ## 限制
 
-- 2.6.3（以及 2.6.1）的 Psychoscript API 中，`Commands.Run` 对安装的第三方插件只允许
+- 2.6.1 / 2.6.3 的 Psychoscript API 中，`Commands.Run` 对安装的第三方插件只允许
   运行插件自己的命令；插件调用内置 `prompt.submit` / `prompt.submit.alternate` 会失败。
   `Composer` 服务只提供只读的 `Delivery()` 和 `SendAttachment`，没有按指定投递方式
   提交草稿的方法。
 - 因此 2.4.0 移除了 2.3.0 的 `steer` / `queue` / `system` 命令；它们在 Rune 2.6.x
   上无法工作，留在快捷键页只会误导用户。
-- `Alt+Enter` 在 Desktop 2.6.3 原生就是“始终优先排队”，不受“后续消息行为”影响；
-  当前配置无法把它变成插话引导。
+- `Alt+Enter` 在 Desktop 2.6.1 / 2.6.3 原生就是“运行中始终优先排队”，不受
+  “后续消息行为”影响；当前配置无法把它变成插话引导。
 - `Enter` 原生默认提交已被「插入换行」占用。把“后续消息行为”设为“加入队列”能换来
   `Ctrl+Enter` 插话引导，但发送按钮等默认提交入口在运行中也会排队。
-- 当前代码在 OpenCode Desktop 2.6.3（Windows）上通过 `verify.ps1 -Deep`；完整按键行为
-  需在界面中确认。等上游提供提交 API 后可以恢复四个可改键功能。
+- 当前代码在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上通过 `verify.ps1 -Deep`；2.6.1
+  的提交键位与 `Commands.Run` 权限限制已对照上游 `v2.6.1` 源码复核。完整按键行为仍需
+  在界面中确认。等上游提供提交 API 后可以恢复四个可改键功能。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)，
 版本变化见 [`docs/compatibility.md`](../../../../docs/compatibility.md)。

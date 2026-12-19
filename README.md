@@ -2,12 +2,12 @@
 
 给 OpenCode Desktop 补上几个原生没有的功能，并提供 OpenCode CLI / TUI 的键位定制：
 
-- **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.3 的插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成，配置方法见[下文](#enter-newline)。
+- **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.1 / 2.6.3 的插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成，配置方法见[下文](#enter-newline)。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装。
 - **session-directory**：在会话标题栏加「更改目录」按钮（快捷键 `Ctrl+Shift+D`），通过原生目录选择器和 `/api/session/:id/move` 把当前会话移动到另一个目录；原项目目录消失时也能用。
-- **msys-shell**（Windows）：让 agent 的 shell 工具和内置终端使用 MSYS2 bash，并可一键安装、回滚。
+- **msys-shell**（Windows）：让 agent 的 shell 工具和命令插值使用 MSYS2 bash（Desktop 2.6.3+ 的内置持久终端也跟随配置 `shell`），并可一键安装、回滚。
 
 **CLI / TUI 键位：**
 
@@ -33,7 +33,7 @@
 | 你的情况 | 装这个 |
 | --- | --- |
 | 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline`（`Enter` 换行；插话/排队见[配置表](#enter-newline)） |
-| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送（2.6.3 需按配置表设置） | `enter-newline` |
+| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送（2.6.1 / 2.6.3 需按配置表设置） | `enter-newline` |
 | 有时需要代理访问模型或网页，有时又不需要 | `net-proxy` |
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
@@ -74,7 +74,7 @@ powershell -File .\desktop\shared\plugins\session-overview\install.ps1
 # 会话标题栏「更改目录」按钮
 powershell -File .\desktop\shared\plugins\session-directory\install.ps1
 
-# Windows：agent shell 和内置终端改用 MSYS2 bash
+# Windows：agent shell / 命令插值改用 MSYS2 bash（2.6.3+ 内置持久终端也跟随）
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1
 ```
 
@@ -115,10 +115,11 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`ne
 | 补全列表打开时的 `Enter` | 仍然选中列表项 |
 | 中文输入法组词时的 `Enter` | 仍然确认候选词 |
 
-**Desktop 2.6.3 上如何配置插话 / 排队：** 2.6.3 的插件 API 只允许内置插件执行内置提交命令，也没有按指定方式提交草稿的接口，所以 2.4.0 不再提供独立的插话 / 排队 / 跟随系统命令；这些由 Desktop 原生按键完成：
+**Desktop 2.6.1 / 2.6.3 上如何配置插话 / 排队：** 2.6.1 / 2.6.3 的插件 API 只允许内置插件执行内置提交命令，也没有按指定方式提交草稿的接口，所以 2.4.0 不再提供独立的插话 / 排队 / 跟随系统命令；这些由 Desktop 原生按键完成（两版规则一致）：
 
 - 原生 `Ctrl/Cmd+Enter` 使用与 `Settings > General > 后续消息行为` **相反**的投递；
 - 原生 `Alt+Enter` 运行中**始终加入队列**；
+- 原生 `Alt+Shift+Enter`（Windows/Linux）按默认投递提交但不把已上滚的时间线拉回底部；
 - 发送按钮等默认提交按“后续消息行为”投递。
 
 | 你想要的 | 设置 |
@@ -126,7 +127,7 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`ne
 | `Enter` 换行、`Ctrl+Enter` 运行中插话引导、`Alt+Enter` 加入队列 | 把“后续消息行为”设为**加入队列（Queue）**（默认发送按钮此时也会排队） |
 | `Enter` 换行、`Ctrl+Enter` 加入队列，保留发送按钮引导 | 把“后续消息行为”设为**引导（Steer）** |
 | `Enter` 作为原生发送键、`Ctrl+Enter` 排队 | 设为**引导（Steer）**，并解除「插入换行」的 `Enter` 绑定或禁用插件 |
-| 自定义插话 / 排队键位，或让 `Alt+Enter` 插话引导 | 2.6.3 暂不支持，需等待上游提交 API |
+| 自定义插话 / 排队键位，或让 `Alt+Enter` 插话引导 | 2.6.1 / 2.6.3 暂不支持，需等待上游提交 API |
 
 详细说明、按键改法和限制见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
 
@@ -178,7 +179,7 @@ OpenCode Desktop 的模型请求、WebFetch、WebSearch 都发在同一个服务
 
 ## msys-shell
 
-Windows 上让 agent 的 shell 工具和内置终端使用 MSYS2 bash。安装时记录原来的 shell 配置和后台服务环境，卸载时恢复。
+Windows 上让 agent 的 shell 工具和命令插值使用 MSYS2 bash；Desktop 2.6.3+ 的内置持久终端也会跟随全局 `shell` 配置（2.6.1 的持久终端处理器尚未读取该配置）。安装时记录原来的 shell 配置和后台服务环境，卸载时恢复。
 
 详细参数和限制见 [`msys-shell/README.md`](desktop/windows/plugins/msys-shell/README.md)。
 

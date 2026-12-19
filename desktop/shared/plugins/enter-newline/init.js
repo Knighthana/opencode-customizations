@@ -10,7 +10,7 @@
  * Composer service has no submit-with-delivery method. Those commands therefore
  * could not work on Desktop 2.6.1 / 2.6.3. 2.4.0 removes them and lets Desktop's
  * native Ctrl/Cmd+Enter and Alt+Enter handle delivery; see README.md for the
- * supported configuration combinations on 2.6.3.
+ * supported configuration combinations on 2.6.1 and 2.6.3.
  */
 
 const plugin = require("@opencode/plugin")

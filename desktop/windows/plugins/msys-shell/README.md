@@ -1,12 +1,12 @@
 # msys-shell
 
-让 OpenCode Desktop 在 Windows 上使用 MSYS2 bash：agent 的 shell 工具、命令里的 shell 插值和内置终端都走 MSYS2，不再让模型用 PowerShell 语法反复试错。
+让 OpenCode Desktop 在 Windows 上使用 MSYS2 bash：agent 的 shell 工具、命令里的 shell 插值都走 MSYS2（Desktop 2.6.3+ 的内置持久终端也跟随配置），不再让模型用 PowerShell 语法反复试错。
 
 ## 它做什么
 
 - agent 的 shell 命令在 MSYS2 bash 里执行，并使用所选 `MSYSTEM` 的工具链（默认 UCRT64）。
 - 给模型提示当前 shell 是 bash，应使用 POSIX/bash 语法；需要 Windows 原生工具时仍可在 bash 里调用 `reg.exe`、`sc.exe`、`powershell.exe` 等。
-- 同时把内置终端的 shell 切到 MSYS2 bash。
+- Desktop 2.6.3+ 把内置持久终端也切到配置的 MSYS2 bash；2.6.1 的持久终端处理器尚未读取全局 `shell`（上游 2.6.3 修复），2.6.1 上只保证 agent shell 与命令插值走 MSYS2。
 - 不改 `app.asar`，不写系统或用户级环境变量，也没有常驻守护进程或端口。
 
 ## 要求
@@ -92,6 +92,6 @@ powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ## 限制
 
 - 仅面向 Windows + MSYS2。插件接口在 Desktop 升级后若发生变化，可能需要更新插件；`verify.ps1` 会检查插件加载状态。即使插件失效，bash 仍可通过已写入的配置和服务环境运行。
-- 内置终端和 agent shell 都跟随全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。
-- agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；内置交互式终端的 PATH 和提示符仍由 MSYS2 自己的 profile 初始化。
+- agent shell 遵循全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。Desktop 2.6.3+ 的内置持久终端也遵循同一配置；2.6.1 的持久终端仍使用上游默认回退，不读取配置的 `shell`。
+- agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；2.6.3+ 内置交互式终端的 PATH 和提示符由 MSYS2 自己的 profile 初始化。
 - 修改仓库位置后需要重新运行 `install.ps1`，因为配置里记录的是绝对路径；`verify.ps1` 会指出失效路径。

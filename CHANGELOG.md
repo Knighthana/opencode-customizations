@@ -1,5 +1,12 @@
 # Changelog
 
+## Desktop 2.6.1 — 2026-12-20
+
+- 对照上游 `v2.6.1` 源码复核 Desktop 2.6.1 的原生提交规则（与 2.6.3 一致）：`Ctrl+Enter` = `prompt.submit.alternate`（与 `后续消息行为` 相反），`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队），`Alt+Shift+Enter`（Windows/Linux）与 macOS 的 `Ctrl+Enter` = `prompt.submit.inPlace`（默认投递、不滚动时间线），`prompt.dictate` = `Ctrl+Shift+M`；`Commands.Run` 对非内置插件只允许运行自己的命令。`enter-newline` README、根 README、`docs/requirements.md`、`docs/compatibility.md`、`docs/desktop-internals.md` 补充 2.6.1 适用说明与源码复核依据。
+- `enter-newline/install.ps1` 的安装完成提示移除 2.3.0 的 `Ctrl+Enter send`，改为说明 2.4.0 只提供可改键的「插入换行」以及 2.6.1 / 2.6.3 原生提交键；`enter-newline/verify.ps1 -Deep` 增加对安装提示不宣传已移除命令的检查。
+- 修正 `msys-shell` 的 2.6.1 文档与根 README：Desktop 2.6.1 的 `persistentPty.create` 尚未读取位置配置的 `shell`（2.6.3 才加入 `configuredShell`），因此 2.6.1 上内置持久终端不跟随配置的 `shell`，插件只保证 agent shell / 命令插值 / 服务环境走 MSYS2；2.6.3+ 的持久终端跟随配置。
+- 在 Desktop 2.6.1 上复核：6 个插件 `verify.ps1 -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过、旧 Electron 测试 `Skipped`；`Settings > Shortcuts` 搜索「换行」仅显示「插入换行」默认 `Enter`；已通过界面重置清除残留的 `enter-newline.system: none`，当前 `settings.v3.keybinds = {}`。
+
 ## msys-shell — 2026-12-19
 
 - `msys-shell` 安装脚本分两阶段解析 MSYS2 bash：阶段一收集 `-BashPath` 有序候选列表、已有配置/状态、`MSYS2_ROOT`、常见目录猜测和 PATH 等来源；阶段二逐项校验、按真实文件身份（junction/symlink/大小写/斜杠归一）自去重，并与 `opencode-cli.exe api get /api/config/shell` 的发现项做视觉去重。

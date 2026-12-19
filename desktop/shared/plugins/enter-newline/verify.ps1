@@ -33,6 +33,12 @@ if (Test-Path -LiteralPath $entry) {
     Add-Check 'does not hardcode keys in command titles' (-not ($code -match 'title:\s*tr\("command\.[a-z]+",\s*"[^"]*(Enter|Ctrl|Alt)')) ''
     Add-Check 'does not call built-in commands via Commands.Run' (-not ($code -match 'Commands\.Run\(')) 'installed plugins may only run their own commands on Desktop 2.6.x'
     Add-Check 'does not register unworkable steer/queue/system commands' (-not ($code -match 'id:\s*"(steer|queue|system)"')) ''
+    $installPath = Join-Path $pluginDir 'install.ps1'
+    if (Test-Path -LiteralPath $installPath) {
+        $installCode = Read-Utf8Text $installPath
+        Add-Check 'installer output advertises only native submit keys' (-not ($installCode -match 'Ctrl\+Enter\s+send')) ''
+        Add-Check 'installer output documents native Desktop 2.6.1/2.6.3 keys' ($installCode -match 'Desktop 2\.6\.1 / 2\.6\.3' -and $installCode -match 'native alternate submit' -and $installCode -match 'native queue-first') ''
+    }
     if ($Deep) {
         Add-Check 'guards composer active' ($code -match 'Active\(\)') ''
         Add-Check 'guards IME composition' ($code -match 'Composing\(\)') ''
