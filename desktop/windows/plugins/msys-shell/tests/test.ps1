@@ -42,6 +42,10 @@ function Read-Config {
     return ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $configDir 'opencode.json'))
 }
 
+function Read-ConfigFrom([string]$Dir) {
+    return ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $Dir 'opencode.json'))
+}
+
 function Get-Entry([object]$config) {
     if (-not $config.Contains('plugins') -or $null -eq $config['plugins']) { return $null }
     return @($config['plugins']) | Where-Object {
@@ -111,6 +115,83 @@ try {
     $freshRolled = Read-Config
     Check 'fresh uninstall removes shell property' (-not $freshRolled.Contains('shell'))
     Check 'fresh uninstall leaves schema' ($freshRolled['$schema'] -eq 'https://opencode.ai/config.json')
+
+    # 6. Ordered explicit candidate list: skip invalid entries, pick first valid.
+    $fakeRoot2 = Join-Path $root 'second64'
+    $fakeBash2 = Join-Path $fakeRoot2 'usr\bin\bash.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fakeBash2), (Join-Path $fakeRoot2 'ucrt64\bin') | Out-Null
+    [IO.File]::WriteAllText($fakeBash2, '')
+    $fakeBash2Norm = ($fakeBash2 -replace '\\', '/')
+    $missing = Join-Path $root 'missing\usr\bin\bash.exe'
+    $listConfigDir = Join-Path $root 'config-list'
+    & $install -ConfigDir $listConfigDir -BashPath @($missing, $fakeBash2) -NoServiceEnv | Out-Null
+    $listConfig = Read-ConfigFrom $listConfigDir
+    $listEntry = Get-Entry $listConfig
+    Check 'ordered bash list skips invalid first item' ($listConfig['shell'] -eq $fakeBash2Norm)
+    Check 'ordered bash list stores selected plugin option' ($listEntry['options']['bash'] -eq $fakeBash2Norm)
+
+    # 7. An explicitly supplied list with no usable entry fails without fallback or writes.
+    $badConfigDir = Join-Path $root 'config-bad'
+    New-Item -ItemType Directory -Force -Path $badConfigDir | Out-Null
+    $sentinel = '{"$schema":"https://opencode.ai/config.json","plugins":[],"model":"keep"}'
+    Write-Utf8Text (Join-Path $badConfigDir 'opencode.json') $sentinel
+    $previousMsysRoot = $env:MSYS2_ROOT
+    $caught = $null
+    try {
+        $env:MSYS2_ROOT = $fakeRoot
+        & $install -ConfigDir $badConfigDir -BashPath @($missing, (Join-Path $root 'also-missing\usr\bin\bash.exe')) -NoServiceEnv | Out-Null
+    }
+    catch {
+        $caught = $_
+    }
+    finally {
+        $env:MSYS2_ROOT = $previousMsysRoot
+    }
+    $badConfigText = Read-Utf8Text (Join-Path $badConfigDir 'opencode.json')
+    Check 'explicit invalid list fails instead of falling back' ($null -ne $caught -and ([string]$caught.Exception.Message) -match 'No usable MSYS2 bash')
+    Check 'explicit invalid list leaves config unchanged' ($badConfigText -eq $sentinel -and -not (Test-Path -LiteralPath (Join-Path $badConfigDir 'msys-shell.state.json')))
+
+    # 8. Real file identity: a junction path and its target are the same file.
+    $junction = Join-Path $root 'alias64'
+    cmd.exe /c mklink /J "$junction" "$fakeRoot" | Out-Null
+    $idReal = Get-FileIdentity $fakeBash
+    $idAlias = Get-FileIdentity (Join-Path $junction 'usr\bin\bash.exe')
+    Check 'file identity resolves junction to same executable' ($null -ne $idReal -and $null -ne $idAlias -and $idReal.Key -eq $idAlias.Key)
+
+    # 9. A Desktop discovery entry for the same file keeps its raw path spelling.
+    $apiConfigDir = Join-Path $root 'config-api'
+    $apiFile = Join-Path $root 'shell-discovery.json'
+    $apiJson = @([ordered]@{ path = $fakeBash; name = 'msys-bash'; acceptable = $true }) | ConvertTo-Json -Depth 10
+    Write-Utf8Text $apiFile $apiJson
+    & $install -ConfigDir $apiConfigDir -BashPath $fakeBash -ShellDiscoveryFile $apiFile -NoServiceEnv | Out-Null
+    $apiConfig = Read-ConfigFrom $apiConfigDir
+    $apiEntry = Get-Entry $apiConfig
+    $apiState = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $apiConfigDir 'msys-shell.state.json'))
+    Check 'API duplicate reuses discovery raw path for shell' ($apiConfig['shell'] -eq $fakeBash)
+    Check 'API duplicate reuses discovery raw path everywhere' ($apiEntry['options']['bash'] -eq $fakeBash -and $apiState['bash'] -eq $fakeBash)
+
+    # 10. A discovery entry using a junction alias also matches by file identity.
+    $apiAliasDir = Join-Path $root 'config-api-alias'
+    $aliasBash = Join-Path $junction 'usr\bin\bash.exe'
+    $apiAliasFile = Join-Path $root 'shell-discovery-alias.json'
+    $apiAliasJson = @([ordered]@{ path = $aliasBash; name = 'msys-alias'; acceptable = $true }) | ConvertTo-Json -Depth 10
+    Write-Utf8Text $apiAliasFile $apiAliasJson
+    & $install -ConfigDir $apiAliasDir -BashPath $fakeBash -ShellDiscoveryFile $apiAliasFile -NoServiceEnv | Out-Null
+    Check 'API alias duplicate reuses discovery raw path' ((Read-ConfigFrom $apiAliasDir)['shell'] -eq $aliasBash)
+
+    # 11. Relative discovery paths have no known base and must not be guessed as duplicates.
+    $apiRelDir = Join-Path $root 'config-api-relative'
+    $apiRelFile = Join-Path $root 'shell-discovery-relative.json'
+    $apiRelJson = @([ordered]@{ path = '.\msys64\usr\bin\bash.exe'; name = 'msys-relative'; acceptable = $true }) | ConvertTo-Json -Depth 10
+    Write-Utf8Text $apiRelFile $apiRelJson
+    Push-Location $root
+    try {
+        & $install -ConfigDir $apiRelDir -BashPath $fakeBash -ShellDiscoveryFile $apiRelFile -NoServiceEnv | Out-Null
+    }
+    finally {
+        Pop-Location
+    }
+    Check 'relative API path is not misjudged as duplicate' ((Read-ConfigFrom $apiRelDir)['shell'] -eq $fakeBashNorm)
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

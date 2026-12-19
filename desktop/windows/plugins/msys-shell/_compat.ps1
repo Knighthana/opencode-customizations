@@ -65,3 +65,115 @@ function ConvertFrom-JsonHashtable([string]$Json) {
 function Get-Latin1Text([byte[]]$Bytes, [int]$Offset, [int]$Count) {
   return $script:Latin1.GetString($Bytes, $Offset, $Count)
 }
+
+if (-not ('MsysShellFileIdentity' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class MsysShellFileIdentity {
+  [StructLayout(LayoutKind.Sequential)]
+  struct FILETIME { public uint Low; public uint High; }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct BY_HANDLE_FILE_INFORMATION {
+    public uint FileAttributes;
+    public FILETIME CreationTime;
+    public FILETIME LastAccessTime;
+    public FILETIME LastWriteTime;
+    public uint VolumeSerialNumber;
+    public uint FileSizeHigh;
+    public uint FileSizeLow;
+    public uint NumberOfLinks;
+    public uint FileIndexHigh;
+    public uint FileIndexLow;
+  }
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern bool GetFileInformationByHandle(
+    Microsoft.Win32.SafeHandles.SafeFileHandle hFile,
+    out BY_HANDLE_FILE_INFORMATION info);
+
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  static extern uint GetFinalPathNameByHandle(
+    Microsoft.Win32.SafeHandles.SafeFileHandle hFile,
+    StringBuilder path,
+    uint pathLength,
+    uint flags);
+
+  public static string GetKey(string path) {
+    using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+      BY_HANDLE_FILE_INFORMATION info;
+      if (!GetFileInformationByHandle(stream.SafeFileHandle, out info)) return null;
+      ulong index = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
+      return info.VolumeSerialNumber.ToString("X8") + ":" + index.ToString("X16");
+    }
+  }
+
+  public static string GetFinalPath(string path) {
+    using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+      StringBuilder buffer = new StringBuilder(1024);
+      uint length = GetFinalPathNameByHandle(stream.SafeFileHandle, buffer, (uint)buffer.Capacity, 0);
+      if (length == 0) return null;
+      if (length >= buffer.Capacity) {
+        buffer = new StringBuilder((int)length + 2);
+        length = GetFinalPathNameByHandle(stream.SafeFileHandle, buffer, (uint)buffer.Capacity, 0);
+        if (length == 0) return null;
+      }
+      string value = buffer.ToString(0, (int)length);
+      if (value.StartsWith(@"\\?\")) {
+        value = value.Substring(4);
+        if (value.StartsWith("UNC\\")) value = @"\\" + value.Substring(4);
+      }
+      return value;
+    }
+  }
+}
+'@
+}
+
+# Expands environment variables/tilde and turns a relative path (when a base
+# directory is supplied) into a full path. Returns $null when a relative path
+# has no known base, so callers never guess what it is relative to.
+function Resolve-CandidatePath([string]$Path, [string]$BaseDirectory = '') {
+  if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+  $value = $Path.Trim()
+  if ((($value.StartsWith('"') -and $value.EndsWith('"')) -or
+       ($value.StartsWith("'") -and $value.EndsWith("'")) -or
+       ($value.StartsWith('`') -and $value.EndsWith('`'))) -and $value.Length -ge 2) {
+    $value = $value.Substring(1, $value.Length - 2)
+  }
+  if ([string]::IsNullOrWhiteSpace($value)) { return $null }
+  try { $value = [Environment]::ExpandEnvironmentVariables($value) } catch {}
+  if ($value -eq '~' -or $value.StartsWith('~\') -or $value.StartsWith('~/')) {
+    $homeDir = $HOME
+    if (-not $homeDir) { $homeDir = $env:USERPROFILE }
+    if ($homeDir) {
+      if ($value.Length -le 1) { $value = $homeDir }
+      else { $value = Join-Path $homeDir $value.Substring(2) }
+    }
+  }
+  if (-not [IO.Path]::IsPathRooted($value)) {
+    if (-not $BaseDirectory) { return $null }
+    $value = Join-Path $BaseDirectory $value
+  }
+  try { return [IO.Path]::GetFullPath($value) } catch { return $null }
+}
+
+# Identity of an existing file: resolves junctions/symlinks/8.3 names and uses
+# volume serial + file index so hardlinks/junction aliases compare equal.
+function Get-FileIdentity([string]$Path, [string]$BaseDirectory = '') {
+  $full = Resolve-CandidatePath $Path $BaseDirectory
+  if (-not $full -or -not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
+  try {
+    $key = [MsysShellFileIdentity]::GetKey($full)
+    if (-not $key) { return $null }
+    $finalPath = $null
+    try { $finalPath = [MsysShellFileIdentity]::GetFinalPath($full) } catch {}
+    if (-not $finalPath) { $finalPath = $full }
+    return [pscustomobject]@{ Key = $key; FullPath = $finalPath }
+  }
+  catch { return $null }
+}

@@ -14,13 +14,38 @@
  */
 
 import { Plugin } from "@opencode/plugin"
-import { existsSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { resolve } from "node:path"
 
 const MSYSTEMS = ["UCRT64", "MINGW64", "MINGW32", "CLANG64", "CLANG32", "CLANGARM64", "MSYS"]
 
 function forwardSlashes(value: string): string {
   return value.replaceAll("\\", "/")
+}
+
+function canonicalExecutable(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  let trimmed = value.trim()
+  if (trimmed.length >= 2) {
+    const first = trimmed[0]
+    const last = trimmed[trimmed.length - 1]
+    if ((first === '"' && last === '"') || (first === "'" && last === "'") || (first === "`" && last === "`")) {
+      trimmed = trimmed.slice(1, -1)
+    }
+  }
+  if (!trimmed) return undefined
+  const absolute = resolve(forwardSlashes(trimmed))
+  let real = absolute
+  try {
+    real = realpathSync.native(absolute)
+  } catch {}
+  return process.platform === "win32" ? forwardSlashes(real).toLowerCase() : forwardSlashes(real)
+}
+
+function isConfiguredBash(selected: unknown, configured: string): boolean {
+  const configuredKey = canonicalExecutable(configured)
+  const selectedKey = canonicalExecutable(selected)
+  return !!configuredKey && configuredKey === selectedKey
 }
 
 export default Plugin.define({
@@ -54,6 +79,9 @@ export default Plugin.define({
     pathDirs.push(resolve(root, "usr", "bin"))
 
     await ctx.shell.hook("create.before", (event) => {
+      // Respect the user's current shell choice. Only inject the MSYS2
+      // environment when the selected shell is the configured MSYS2 bash.
+      if (!isConfiguredBash(event.shell, bash)) return
       event.shell = bash
       event.env.MSYSTEM = msystem
       event.env.CHERE_INVOKING = "1"
@@ -73,18 +101,21 @@ export default Plugin.define({
       event.env[pathKey] = [...added, ...parts].join(";")
     })
 
-    // Tell the model which shell syntax to write. The hook above still runs
-    // if this transform is unavailable on a future API; it is best-effort.
+    // Tell the model which shell syntax to write when the selected shell is
+    // this MSYS2 bash; do not claim it is active after the user picks another
+    // shell in Desktop settings. The hook above still runs if this transform
+    // is unavailable on a future API; it is best-effort.
     try {
       await ctx.tool.transform((editor) => {
         editor.update("shell", (tool) => {
           const marker = "MSYS2 bash"
           if (typeof tool.description !== "string" || tool.description.includes(marker)) return
           tool.description =
-            `${tool.description}\n\nOn this Windows host the shell tool runs ${marker} ` +
-            `(MSYSTEM=${msystem}) at ${bash}. Use POSIX bash syntax and paths in shell commands, ` +
-            `not PowerShell or cmd syntax. For Windows-specific tasks (registry, services, WMI) ` +
-            `you can invoke reg.exe, sc.exe, or powershell.exe from inside bash when needed.`
+            `${tool.description}\n\nOn this Windows host MSYS2 bash is available at ${bash} ` +
+            `(MSYSTEM=${msystem}). When the selected shell for this tool is that MSYS2 bash, use POSIX bash ` +
+            `syntax and paths in shell commands, not PowerShell or cmd syntax. If the user selected another ` +
+            `shell, follow that shell instead. For Windows-specific tasks (registry, services, WMI) you can ` +
+            `invoke reg.exe, sc.exe, or powershell.exe from inside bash when needed.`
         })
       })
     } catch (error) {

@@ -245,9 +245,12 @@ $env:BUN_BE_BUN = "1"
 ## msys-shell 与 shell 解析（2.5.1）
 
 - shell 选择分为两层：全局/UI 的 shell 选择（`shell` 配置或 `GET /api/config/shell`
-  的发现列表）和每次 shell 工具执行时的解析。Windows 自动发现顺序是
-  `pwsh` → `powershell` → Git Bash → `COMSPEC/cmd.exe`，只按是否存在过滤；
-  Desktop 下拉列表也只列这些候选，不含 MSYS2/WSL。
+  的发现列表）和每次 shell 工具执行时的解析。Windows 自动发现在 2.6.1 的 CLI
+  中按 PATH/`PATHEXT` 查找 `pwsh`、`powershell`、`git`（再推导
+  `<git>\..\..\bin\bash.exe`），使用 `OPENCODE_GIT_BASH_PATH` 和
+  `COMSPEC`/`cmd.exe`；不检查写死的 MSYS2 目录。Desktop 下拉菜单实测为
+  `自动（默认）` + `/api/config/shell` 发现项 + 当前生效配置里的 `shell` 值；
+  配置值不在发现列表时作为额外一项原样显示（见下方 2.6.1 细节）。
 - 服务端插件 API 提供 `ctx.shell.hook("create.before")`，事件字段为
   `command`、`cwd`、`timeout`、`shell`、`env`，可在执行前修改。`Shell.create`
   先解析 shell，再触发该 hook，然后按 shell 名称拼参数：`cmd` 用 `/c`，
@@ -269,13 +272,28 @@ $env:BUN_BE_BUN = "1"
   字段，由 `opencode-cli.exe service set/unset env <key> <value>` 管理。该命令
   先停止正在运行的后台服务再写入配置，Desktop 之后重新拉起服务；因此要在
   OpenCode 之外的普通终端执行，否则安装脚本自身会随服务被杀掉。
-- `msys-shell` 安装脚本把插件以对象条目写入 `plugins`（选项 `bash`、
-  `msystem`、`envScript`），同时写 `shell`；修改前把原 `shell` 和服务环境三个
-  键的 `{ present, value }` 记到 `%USERPROFILE%\.config\opencode\msys-shell.state.json`，
-  并把原配置备份为 `opencode.json.msys-shell.bak`。卸载按该快照恢复/删除配置和
-  unset 服务环境，再移除状态文件和备份。重装复用已有快照，保证回滚仍回到最初状态。
-- 插件的 `ctx.tool.transform` 更新 `shell` 工具说明（best-effort）；即使这一步
-  或整个插件在升级后失效，`shell` 配置和服务环境仍能让 bash 工作。
+- `msys-shell` 安装脚本分两阶段选择：阶段一收集 `-BashPath` 有序列表、已有配置/状态、
+  `MSYS2_ROOT`、常见目录（如 `C:\msys64`、`%LOCALAPPDATA%\Programs\msys64`、
+  `%ProgramFiles%\msys64`，只是猜测来源，不是标准位置）和 PATH 中的候选；阶段二逐项校验、
+  按真实文件身份（junction/symlink/大小写/斜杠归一）自去重，再与
+  `opencode-cli.exe api get /api/config/shell` 的候选项按同一真实文件比较；若同一文件已被
+  Desktop 发现，写入 API 返回的原始 `path` 字符串，避免 GUI 多出一项。显式 `-BashPath`
+  列表有有效项时严格按用户顺序取第一个，整张列表无效则报错且不改配置；自动选择只是最后一步。
+  安装脚本把插件以对象条目写入 `plugins`（选项 `bash`、`msystem`、`envScript`），同时写
+  `shell`；修改前把原 `shell` 和服务环境三个键的 `{ present, value }` 记到
+  `%USERPROFILE%\.config\opencode\msys-shell.state.json`，并把原配置备份为
+  `opencode.json.msys-shell.bak`。卸载按该快照恢复/删除配置和 unset 服务环境，再移除状态文件
+  和备份。重装复用已有快照，保证回滚仍回到最初状态。
+- 2.6.1 实测 GUI「终端 Shell」菜单来源：固定的 `自动（默认）`、`/api/config/shell` 发现结果，
+  以及当前生效配置中的单个 `shell` 值；配置值不在发现列表时原样追加显示（例如装入
+  `msys-shell` 后显示 `D:/Programs/msys64/usr/bin/bash.exe`，而 API 列表仍只有
+  `powershell`、`cmd`）。
+- 2.6.1 的 `Shell.create` 先解析当前配置的 `shell`，再触发 `ctx.shell.hook("create.before")`；
+  `msys-shell` hook 只在事件的 `shell` 规范化后与插件 `options.bash` 是同一真实文件时才注入
+  MSYS2 环境，不再无条件把其他手动选择的 shell 改回 bash。
+- 插件的 `ctx.tool.transform` 更新 `shell` 工具说明（best-effort），说明 MSYS2 bash 的语法及
+  适用条件，不把未选中的 shell 描述为当前 shell；即使这一步或整个插件在升级后失效，`shell`
+  配置和服务环境仍能让所选 bash 工作。
 
 ## OpenCode Desktop 2.6.1（Rune）调查笔记
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## msys-shell — 2026-12-19
+
+- `msys-shell` 安装脚本分两阶段解析 MSYS2 bash：阶段一收集 `-BashPath` 有序候选列表、已有配置/状态、`MSYS2_ROOT`、常见目录猜测和 PATH 等来源；阶段二逐项校验、按真实文件身份（junction/symlink/大小写/斜杠归一）自去重，并与 `opencode-cli.exe api get /api/config/shell` 的发现项做视觉去重。
+- 用户显式 `-BashPath` 列表严格按顺序优先；无效项跳过并记录，整张列表都无效时报错且不改配置，不静默改用自动发现结果；自动选择只是安装最后一步，只写入最终选中的 `shell` 值。
+- 与 `/api/config/shell` 已有候选项指向同一真实文件时，复用该发现项返回的原始 `path` 字符串，避免 GUI「终端 Shell」菜单出现重复项；无法确定解析基准的相对路径或带环境变量/助记符的路径不误判为重复。
+- `msys-shell` 服务端 hook 只在当前选中的 shell 与插件配置的 MSYS2 bash 是同一真实文件时注入 `MSYSTEM` / `PATH` / `BASH_ENV` / `CHERE_INVOKING`，不再覆盖用户在 GUI 改选的其他 shell；shell 工具说明改为说明 MSYS2 bash 的语法及适用条件。
+- 新增安装脚本 `-ShellDiscoveryFile` 可选参数用于离线/测试读取 `/api/config/shell` 输出；`tests/test.ps1` 增加有序候选、无效列表不回落、真实文件身份去重与 API 发现项复用测试；`verify.ps1 -Deep` 增加对应结构检查。
+
 ## Desktop 2.6.3 — 2026-12-18
 
 ### 里程碑与版本分配

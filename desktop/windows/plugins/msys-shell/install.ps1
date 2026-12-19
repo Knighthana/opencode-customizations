@@ -24,8 +24,15 @@
     Roll back the installation and restore the previous config/environment.
 
 .PARAMETER BashPath
-    Absolute path to <msys2>\usr\bin\bash.exe. If omitted on first install,
-    common MSYS2 locations are checked.
+    Ordered list of candidate paths to <msys2>\usr\bin\bash.exe. Invalid
+    entries are skipped; if the whole explicit list is unusable the installer
+    fails instead of falling back to automatic discovery. If omitted, saved
+    state, MSYS2_ROOT, common guesses and PATH are scanned.
+
+.PARAMETER ShellDiscoveryFile
+    Optional file containing the JSON output of
+    `opencode-cli.exe api get /api/config/shell`. Mostly useful for offline
+    installs and tests; by default the bundled CLI is queried.
 
 .PARAMETER Msystem
     MSYS2 environment prefix: UCRT64 (default), MINGW64, MINGW32, CLANG64,
@@ -44,12 +51,13 @@
 [CmdletBinding()]
 param(
     [switch]$Uninstall,
-    [string]$BashPath,
+    [string[]]$BashPath,
     [ValidateSet("UCRT64", "MINGW64", "MINGW32", "CLANG64", "CLANG32", "CLANGARM64", "MSYS")]
     [string]$Msystem = "UCRT64",
     [string]$ConfigDir,
     [switch]$NoServiceEnv,
-    [string]$CliPath
+    [string]$CliPath,
+    [string]$ShellDiscoveryFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -111,37 +119,205 @@ function Get-EntryOptions([object]$entry) {
     return $null
 }
 
-function Resolve-BashPath([string]$explicitPath, [object]$state) {
-    $candidates = New-Object System.Collections.Generic.List[string]
-    if ($explicitPath) {
-        $candidates.Add($explicitPath)
-    }
-    elseif ($state -and $state.Contains('bash') -and $state['bash']) {
-        $candidates.Add([string]$state['bash'])
-    }
-    else {
-        if ($env:MSYS2_ROOT) {
-            $candidates.Add((Join-Path $env:MSYS2_ROOT 'usr\bin\bash.exe'))
+$currentLocation = ''
+try { $currentLocation = (Get-Location).ProviderPath } catch { $currentLocation = (Get-Location).Path }
+
+function New-CandidateRecord([string]$Raw, [string]$Source, [bool]$AutoLayout) {
+    return [pscustomobject]@{ Raw = $Raw; Source = $Source; AutoLayout = $AutoLayout }
+}
+
+function Add-DesktopShellCandidates([hashtable]$Map, [string]$Cli, [string]$DiscoveryFile, [bool]$QueryLive) {
+    # Phase 2 input: Desktop's own discovered shells. Their raw `path` strings
+    # are kept so reusing one does not create a second GUI menu entry.
+    $entries = @()
+    if ($DiscoveryFile) {
+        if (-not (Test-Path -LiteralPath $DiscoveryFile -PathType Leaf)) {
+            throw "Shell discovery file not found: $DiscoveryFile"
         }
-        $candidates.Add('C:\msys64\usr\bin\bash.exe')
-        if ($env:LOCALAPPDATA) {
-            $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\msys64\usr\bin\bash.exe'))
+        try {
+            $parsed = ConvertFrom-JsonHashtable (Read-Utf8Text $DiscoveryFile)
+            if ($null -ne $parsed) { $entries = @($parsed) }
         }
-        if ($env:ProgramFiles) {
-            $candidates.Add((Join-Path $env:ProgramFiles 'msys64\usr\bin\bash.exe'))
+        catch {
+            throw "Could not parse shell discovery file: $($_.Exception.Message)"
+        }
+    }
+    elseif ($QueryLive -and $Cli -and (Test-Path -LiteralPath $Cli -PathType Leaf)) {
+        $result = Invoke-Cli $Cli @('api', 'get', '/api/config/shell')
+        if ($result.Code -eq 0 -and $result.Out.Trim()) {
+            try {
+                $parsed = ConvertFrom-JsonHashtable $result.Out
+                if ($null -ne $parsed) { $entries = @($parsed) }
+            }
+            catch {
+                Write-Warning "Could not parse /api/config/shell output; skipping discovery de-duplication."
+            }
+        }
+    }
+    foreach ($entry in $entries) {
+        $raw = ''
+        if ($entry -is [System.Collections.IDictionary]) {
+            if ($entry.Contains('path')) { $raw = [string]$entry['path'] }
+        }
+        elseif ($entry -is [string]) {
+            $raw = $entry
+        }
+        if (-not $raw) { continue }
+        # No base directory: relative paths are not guessed against the current
+        # directory. Environment variables/tilde are expanded by the helper.
+        $identity = Get-FileIdentity $raw
+        if ($null -eq $identity) { continue }
+        if (-not $Map.ContainsKey($identity.Key)) {
+            $Map[$identity.Key] = $raw
+        }
+    }
+}
+
+function Resolve-BashSelection {
+    param(
+        [string[]]$ExplicitBash,
+        [bool]$ExplicitProvided,
+        [object]$State,
+        [string]$ExistingPluginBash,
+        [hashtable]$DesktopDiscovery
+    )
+
+    # Phase 1: discovery. Collect every plausible bash candidate in priority
+    # order; nothing is validated, deduplicated or filtered here.
+    $candidates = New-Object System.Collections.Generic.List[object]
+    if ($ExplicitProvided) {
+        if ($null -eq $ExplicitBash -or @($ExplicitBash).Count -eq 0) {
+            $candidates.Add((New-CandidateRecord '' 'BashPath' $false))
+        }
+        else {
+            foreach ($item in @($ExplicitBash)) {
+                $raw = if ($null -eq $item) { '' } else { [string]$item }
+                $candidates.Add((New-CandidateRecord $raw 'BashPath' $false))
+            }
+        }
+    }
+    if ($ExistingPluginBash) {
+        $candidates.Add((New-CandidateRecord $ExistingPluginBash 'config' $false))
+    }
+    if ($State -and $State.Contains('bash') -and $State['bash']) {
+        $candidates.Add((New-CandidateRecord ([string]$State['bash']) 'state' $false))
+    }
+    if ($env:MSYS2_ROOT) {
+        try { $candidates.Add((New-CandidateRecord (Join-Path $env:MSYS2_ROOT 'usr\bin\bash.exe') 'MSYS2_ROOT' $true)) } catch {}
+    }
+    if ($env:SystemDrive) {
+        $candidates.Add((New-CandidateRecord (Join-Path $env:SystemDrive 'msys64\usr\bin\bash.exe') 'common' $true))
+    }
+    $candidates.Add((New-CandidateRecord 'C:\msys64\usr\bin\bash.exe' 'common' $true))
+    if ($env:LOCALAPPDATA) {
+        $candidates.Add((New-CandidateRecord (Join-Path $env:LOCALAPPDATA 'Programs\msys64\usr\bin\bash.exe') 'common' $true))
+    }
+    if ($env:ProgramFiles) {
+        $candidates.Add((New-CandidateRecord (Join-Path $env:ProgramFiles 'msys64\usr\bin\bash.exe') 'common' $true))
+    }
+    if (${env:ProgramFiles(x86)}) {
+        $candidates.Add((New-CandidateRecord (Join-Path ${env:ProgramFiles(x86)} 'msys64\usr\bin\bash.exe') 'common' $true))
+    }
+    if ($env:PATH) {
+        foreach ($entry in ($env:PATH -split ';')) {
+            $dir = $entry.Trim().Trim('"')
+            if (-not $dir) { continue }
+            try {
+                $dir = [Environment]::ExpandEnvironmentVariables($dir)
+                if (-not [IO.Path]::IsPathRooted($dir)) { continue }
+                $dir = [IO.Path]::GetFullPath($dir)
+            } catch { continue }
+            $leaf = Split-Path -Leaf $dir
+            $parentLeaf = Split-Path -Leaf (Split-Path -Parent $dir)
+            if ($leaf -ine 'bin' -or $parentLeaf -ine 'usr') { continue }
+            $candidate = Join-Path $dir 'bash.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $candidates.Add((New-CandidateRecord $candidate 'PATH' $true))
+            }
         }
     }
 
+    # Phase 2: validate, deduplicate by real file identity, then map a selected
+    # file already discovered by Desktop back to Desktop's raw path string.
+    $valid = New-Object System.Collections.Generic.List[object]
+    $manualValid = New-Object System.Collections.Generic.List[object]
+    $outcomes = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
     foreach ($candidate in $candidates) {
-        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-        $resolved = (Resolve-Path -LiteralPath $candidate).Path -replace '\\', '/'
-        if ((Split-Path -Leaf $resolved) -ine 'bash.exe') {
-            throw "bash path must point to usr/bin/bash.exe: $resolved"
+        $raw = if ($null -eq $candidate.Raw) { '' } else { [string]$candidate.Raw }
+        $reason = ''
+        $full = $null
+        $identity = $null
+        $record = $null
+        if ([string]::IsNullOrWhiteSpace($raw)) {
+            $reason = 'empty candidate'
         }
-        return $resolved
+        else {
+            $full = Resolve-CandidatePath $raw $currentLocation
+            if (-not $full) { $reason = 'path is not resolvable' }
+            elseif (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $reason = "not found: $full" }
+            elseif ((Split-Path -Leaf $full) -ine 'bash.exe') { $reason = "not bash.exe: $full" }
+            elseif ($candidate.AutoLayout -and (($full -replace '\\', '/') -notmatch '/usr/bin/bash\.exe$')) { $reason = "not an MSYS2 usr/bin/bash.exe layout: $full" }
+            else {
+                $identity = Get-FileIdentity $full
+                if ($null -eq $identity) { $reason = 'could not read file identity' }
+            }
+        }
+        if (-not $reason) {
+            if (-not $seen.ContainsKey($identity.Key)) {
+                $seen[$identity.Key] = $true
+                $record = [pscustomobject]@{
+                    Source = $candidate.Source
+                    Raw = $raw
+                    Path = ($full -replace '\\', '/')
+                    Key = $identity.Key
+                }
+                $valid.Add($record)
+                if ($candidate.Source -eq 'BashPath') { $manualValid.Add($record) }
+            }
+            else {
+                # Self-duplicate of an earlier candidate: same real file. Keep
+                # the earlier (higher priority/order) record.
+                $reason = 'duplicate of earlier candidate'
+            }
+        }
+        $outcomes.Add([pscustomobject]@{ Candidate = $candidate; Okay = ($null -ne $record); Reason = $reason; Record = $record })
     }
 
-    throw 'MSYS2 bash.exe not found. Pass -BashPath <msys2>\usr\bin\bash.exe.'
+    if ($ExplicitProvided -and $manualValid.Count -eq 0) {
+        $lines = New-Object System.Collections.Generic.List[string]
+        $lines.Add('No usable MSYS2 bash in -BashPath candidates:')
+        foreach ($outcome in $outcomes) {
+            if ($outcome.Candidate.Source -ne 'BashPath') { continue }
+            $reason = if ($outcome.Reason) { $outcome.Reason } else { 'unusable' }
+            $rawText = if ([string]::IsNullOrWhiteSpace([string]$outcome.Candidate.Raw)) { '<empty>' } else { [string]$outcome.Candidate.Raw }
+            $lines.Add("  - $rawText : $reason")
+        }
+        throw ($lines -join "`n")
+    }
+    if ($valid.Count -eq 0) {
+        $lines = New-Object System.Collections.Generic.List[string]
+        $lines.Add('MSYS2 bash.exe not found. Pass -BashPath <msys2>\usr\bin\bash.exe.')
+        foreach ($outcome in $outcomes) {
+            $reason = if ($outcome.Reason) { $outcome.Reason } else { 'unusable' }
+            $rawText = if ([string]::IsNullOrWhiteSpace([string]$outcome.Candidate.Raw)) { '<empty>' } else { [string]$outcome.Candidate.Raw }
+            $lines.Add("  - [$($outcome.Candidate.Source)] $rawText : $reason")
+        }
+        throw ($lines -join "`n")
+    }
+
+    $selected = if ($manualValid.Count -gt 0) { $manualValid[0] } else { $valid[0] }
+    $output = $selected.Path
+    if ($DesktopDiscovery.ContainsKey($selected.Key)) {
+        $output = [string]$DesktopDiscovery[$selected.Key]
+    }
+    return [pscustomobject]@{
+        Bash = $output
+        Source = $selected.Source
+        IdentityKey = $selected.Key
+        Valid = $valid
+        Outcomes = $outcomes
+    }
 }
 
 function Resolve-Cli {
@@ -323,8 +499,6 @@ if (-not $NoServiceEnv) {
     $currentEnv = Get-ServiceEnvMap $cli
 }
 
-$bash = Resolve-BashPath $BashPath $state
-
 if (Test-Path -LiteralPath $configPath) {
     try {
         $config = ConvertFrom-JsonHashtable (Read-Utf8Text $configPath)
@@ -336,6 +510,26 @@ if (Test-Path -LiteralPath $configPath) {
 else {
     $config = [ordered]@{}
 }
+
+$existingPluginBash = ''
+if ($config.Contains('plugins') -and $null -ne $config['plugins']) {
+    $targetPath = Normalize-PluginPath $pluginPath
+    foreach ($pluginEntry in @($config['plugins'])) {
+        if ((Normalize-PluginPath (Get-PackageEntry $pluginEntry)) -ne $targetPath) { continue }
+        $existingOptions = Get-EntryOptions $pluginEntry
+        if ($existingOptions -is [System.Collections.IDictionary] -and $existingOptions.Contains('bash')) {
+            $existingPluginBash = [string]$existingOptions['bash']
+        }
+        break
+    }
+}
+
+$desktopDiscovery = @{}
+$queryLive = (-not $NoServiceEnv)
+Add-DesktopShellCandidates $desktopDiscovery $cli $ShellDiscoveryFile $queryLive
+$explicitProvided = $PSBoundParameters.ContainsKey('BashPath')
+$selection = Resolve-BashSelection -ExplicitBash $BashPath -ExplicitProvided $explicitProvided -State $state -ExistingPluginBash $existingPluginBash -DesktopDiscovery $desktopDiscovery
+$bash = $selection.Bash
 
 if (-not $config.Contains('$schema')) {
     $config['$schema'] = $schema

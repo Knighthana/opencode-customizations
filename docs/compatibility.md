@@ -17,7 +17,7 @@
 `verify.ps1 -Deep` 全绿表示当前 Desktop 上的结构检查通过，**不等于所有功能和界面行为都没有冲突**。版本号不作为 `verify` 的放行条件，但仓库按已验证的 OpenCode Desktop 版本打里程碑 tag，并在 README「版本与里程碑」中明确各 tag 的插件安装分配（推荐安装 / 默认启用 / 可选 / 推荐不安装），规则见 [`maintenance.md`](maintenance.md)。
 
 `msys-shell` 的 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯；其他插件的 `verify.ps1` 只输出结构与配置检查结果。Rune 2.6.1+ 的 Desktop 版本优先读取安装目录的 `opencode-cli.version`，避免把启动器 exe 的版本号（1.1.1）当成 Desktop 版本。
-Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 检查安装状态、插件加载和服务环境。
+Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 检查安装状态、插件加载、服务环境以及有序候选列表、文件身份去重和 hook 手动选择保护结构。
 
 ### Electron 阶段（Desktop 2.5.1 及以前）
 
@@ -39,6 +39,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | --- | --- | --- | --- |
 | `ctx.shell.hook("create.before")` | 插件 API | 中 | `verify.ps1` 检查服务端是否加载 `msys-shell` |
 | `ctx.tool.transform` 更新 `shell` 工具说明 | 插件 API | 低（尽力而为） | 插件内 try/catch，失败不影响 shell hook |
+| `/api/config/shell`（经 `opencode-cli.exe api get`） | OpenCode 服务端 HTTP API | 中 | 安装脚本读取发现结果做真实文件身份去重；接口不可用时跳过视觉去重 |
 | 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境 |
 | MSYS2 `/etc/profile` + `CHERE_INVOKING` | MSYS2 行为 | 低 | 内置终端由配置 `shell` 启动；非交互 shell 由插件和 `BASH_ENV` 兜底 |
 
@@ -60,6 +61,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-16 | 2.5.1 | 2.5.1 | Windows | msys-shell：install + `verify.ps1` + `tests/test.ps1` + 真实 agent shell（bash 5.3 / UCRT64 / gcc） | 通过 |
 | 2026-12-18 | 2.6.1 | 2.6.1 | Windows | 四个窗口插件迁移 Rune / Psychoscript；全局配置登记的 5 个桌面插件 install + `verify -Deep` + lsp 工具调用；`session-overview` 默认启用；`lsp` tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；旧 Electron 无头测试 `Skipped` 并退出 0；`msys-shell` 未在本机安装，仅通过隔离安装/回滚测试（20 通过） | 通过（`msys-shell` 未在本机 2.6.1 安装复核） |
 | 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装 | 通过 |
+| 2026-12-19 | 2.6.1 | 2.6.1 | Windows | `msys-shell`：显式 `-BashPath` 安装并启用 + `verify -Deep`；tests 29 通过（有序候选/无效列表不改配置/真实文件身份/API 发现项复用）；agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；GUI 手动改选 PowerShell 后 agent shell 实际走 PowerShell，恢复 bash 后正常 | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 

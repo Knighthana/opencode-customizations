@@ -61,14 +61,20 @@
 
 ## MSYS2 Shell（msys-shell）
 
-- `msys-shell` 应通过 `ctx.shell.hook("create.before")` 让 agent 的 shell 工具使用 MSYS2 bash，并注入 `MSYSTEM`、`PATH`、`BASH_ENV`、`CHERE_INVOKING`。
-- 插件应更新 shell 工具说明，提示模型使用 bash 语法。
+- `msys-shell` 应在当前选中的 shell 指向插件配置的 MSYS2 bash 时，通过 `ctx.shell.hook("create.before")` 注入 `MSYSTEM`、`PATH`、`BASH_ENV`、`CHERE_INVOKING`，不得覆盖用户改选的其他 shell。
+- 插件应在 shell 工具说明中说明 MSYS2 bash 的语法及适用条件，不把未选中的 shell 描述为当前 shell。
 - `install.ps1` 应把插件目录及 `bash` / `msystem` / `envScript` 选项合并进全局 `opencode.json`，设置全局 `shell` 与后台服务环境，并在修改前记录回滚状态。
+- `install.ps1` 应接受有序的 `-BashPath` 候选列表，并在发现阶段收集显式列表、已有配置与状态、`MSYS2_ROOT`、常见目录和 PATH 等来源，不在发现阶段提前裁剪。
+- 候选选择应逐项校验并跳过无效项，优先按用户给定顺序选取第一个有效项。
+- 用户显式候选列表全部无效时，安装应报错且不改配置，不静默改用自动发现结果。
+- 候选应规范化并按真实文件身份自相去重，再与 `/api/config/shell` 候选项按同一文件身份比较，同一可执行文件已被 Desktop 发现时不产生新的视觉重复项。
+- 与 `/api/config/shell` 已有项指向同一文件时，应写入该发现项返回的原始 `path` 字符串；无法确定解析基准的相对路径或带环境变量/助记符的路径不得误判为重复。
+- 自动选择应作为安装最后一步，只写入最终选中的 shell 值，不修改或删减 Desktop 的候选列表。
 - `install.ps1 -Uninstall` 应恢复安装前的 `shell` 配置和后台服务环境，并移除插件条目、状态文件与安装备份。
 - `install.ps1` 与 `verify.ps1` 应同时识别 Rune（根目录 `opencode-cli.exe` / `opencode-desktop.exe`）和 Electron（`resources\opencode-cli.exe` / `OpenCode.exe`）两种 Desktop 安装目录布局。
-- `verify.ps1` 应检查插件文件、全局配置、回滚状态、服务端插件列表和服务环境变量。
+- `verify.ps1` 应检查插件文件、全局配置、回滚状态、服务端插件列表、服务环境变量，以及有序候选去重与 hook 手动选择保护的关键结构。
 - `verify.ps1` 在 Rune 安装布局下应优先读取安装目录的 `opencode-cli.version` 显示 Desktop 版本，避免把启动器 exe 的版本号当成 Desktop 版本。
-- `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装和回滚，不修改真实配置与后台服务。
+- `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装、回滚、有序候选列表、无效列表失败、真实文件身份去重及 API 发现项复用，不修改真实配置与后台服务。
 
 ## 文档与维护
 

@@ -92,8 +92,19 @@ else {
     Add-Check 'CLI reachable' $false $cli
 }
 
-foreach ($file in @('index.ts', 'bash-env.sh', 'install.ps1', 'verify.ps1')) {
+foreach ($file in @('index.ts', 'bash-env.sh', 'install.ps1', 'verify.ps1', '_compat.ps1')) {
     Add-Check ("File present: {0}" -f $file) (Test-Path -LiteralPath (Join-Path $pluginDir $file)) (Join-Path $pluginDir $file)
+}
+
+if ($Deep) {
+    $installCode = Read-Utf8Text (Join-Path $pluginDir 'install.ps1')
+    $indexCode = Read-Utf8Text (Join-Path $pluginDir 'index.ts')
+    $compatCode = Read-Utf8Text (Join-Path $pluginDir '_compat.ps1')
+    Add-Check 'Install accepts ordered bash candidates' ($installCode -match '\[string\[\]\]\s*\$BashPath') ''
+    Add-Check 'Install reads Desktop shell discovery' ($installCode -match '/api/config/shell' -and $installCode -match '\$ShellDiscoveryFile') ''
+    Add-Check 'Install reports unusable explicit list' ($installCode -match 'No usable MSYS2 bash') ''
+    Add-Check 'File identity handles junctions and file IDs' ($compatCode -match 'function\s+Get-FileIdentity' -and $compatCode -match 'GetFinalPathNameByHandle|GetFileInformationByHandle') ''
+    Add-Check 'Shell hook requires matching configured bash' ($indexCode -match 'function\s+isConfiguredBash' -and $indexCode -match 'isConfiguredBash\(event\.shell[,)]') ''
 }
 
 Add-Check 'Global config present' (Test-Path -LiteralPath $configPath) $configPath

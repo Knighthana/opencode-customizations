@@ -24,19 +24,41 @@
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1
 ```
 
-脚本会按常见位置查找 MSYS2；如果你的 MSYS2 不在常见位置，显式传入路径：
+脚本会收集 MSYS2 候选：`-BashPath` 有序列表、已保存状态、`MSYS2_ROOT`、常见目录猜测（如 `C:\msys64`，只是猜测不是标准位置）以及 PATH 中符合 `usr\bin\bash.exe` 布局的路径。安装时会通过内置 CLI 查询 `/api/config/shell` 做视觉去重；如果你的 MSYS2 不在这些来源里，显式传入路径：
 
 ```powershell
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -BashPath "<msys2>\usr\bin\bash.exe"
 ```
 
-可选参数：
+## 可选参数
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `-BashPath` | 自动查找 | MSYS2 的 `usr\bin\bash.exe` 绝对路径 |
+| `-BashPath` | 自动查找 | 一个或多个有优先顺序的 MSYS2 `usr\bin\bash.exe` 候选路径；可传数组 |
 | `-Msystem` | `UCRT64` | 工具链环境：`UCRT64` / `MINGW64` / `MINGW32` / `CLANG64` / `CLANG32` / `CLANGARM64` / `MSYS` |
 | `-CliPath` | Desktop 内置 CLI | 找不到内置 `opencode-cli.exe` 时手动指定 |
+| `-ShellDiscoveryFile` | 实时查询 | 读取 `/api/config/shell` 的 JSON 输出文件；用于离线/测试，默认通过内置 CLI 查询 |
+
+`-BashPath` 可以给有序候选列表，例如在 PowerShell 会话中：
+
+```powershell
+& .\desktop\windows\plugins\msys-shell\install.ps1 -BashPath @(
+  "D:\msys64\usr\bin\bash.exe",
+  "C:\msys64\usr\bin\bash.exe"
+)
+```
+
+路径解析分两个阶段：
+
+1. **发现**：收集 `-BashPath` 列表、已有配置/状态、`MSYS2_ROOT`、常见目录和 PATH 等来源，不提前裁剪。下面这些目录只是猜测来源，不是某种“标准安装位置”。
+2. **校验、去重、选择**：
+   - 逐项检查候选是否存在、是否为 `bash.exe`；无效项跳过并记录；
+   - 按真实文件身份自去重，再和 Desktop 的 `/api/config/shell` 发现列表比较；
+   - 如果同一可执行文件已经被 Desktop 发现，直接复用 API 返回的原始 `path` 字符串，避免 GUI 菜单里多出一个重复项；
+   - 相对路径或带环境变量/助记符的路径只有在能确定解析基准并解析到同一真实文件时才判重，否则不误判；
+   - 按用户给定顺序取第一个有效候选；如果用户显式给了列表但全部无效，直接报错，不静默改用自动发现结果；自动选择只是最后一步，只写入最终选中的值。
+
+`auto`（自动默认）是 GUI 固定项；插件不会生成第二个 `auto` 项，也不会往候选列表里注入自己的条目。
 
 脚本会保留其他插件和配置，并记录安装前的 shell 设置与后台服务环境，供卸载时恢复。安装后按 `Ctrl+R` 或重启 OpenCode Desktop，然后自检：
 
@@ -65,11 +87,11 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1
 powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ```
 
-`verify.ps1` 检查安装状态和插件加载情况；`tests/test.ps1` 在临时配置目录里测试安装、重复安装和回滚，不会碰真实配置或后台服务。
+`verify.ps1` 检查安装状态、插件加载、服务环境以及候选/去重/hook 保护结构；`tests/test.ps1` 在临时配置目录里测试安装、重复安装、回滚、有序候选列表、无效显式列表失败、真实文件身份去重和 API 发现项复用，不会碰真实配置或后台服务。
 
 ## 限制
 
 - 仅面向 Windows + MSYS2。插件接口在 Desktop 升级后若发生变化，可能需要更新插件；`verify.ps1` 会检查插件加载状态。即使插件失效，bash 仍可通过已写入的配置和服务环境运行。
-- 内置终端跟随全局 `shell` 配置；在设置里把「终端 Shell」切回“自动”或其他选项会让内置终端回到默认 shell（agent 的 shell 工具仍走 MSYS2 bash）。重新运行 `install.ps1` 可恢复。
+- 内置终端和 agent shell 都跟随全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。
 - agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；内置交互式终端的 PATH 和提示符仍由 MSYS2 自己的 profile 初始化。
 - 修改仓库位置后需要重新运行 `install.ps1`，因为配置里记录的是绝对路径；`verify.ps1` 会指出失效路径。
