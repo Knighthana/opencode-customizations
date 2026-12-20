@@ -88,6 +88,7 @@
 - V2 键位模板应把 `Home`/`End`、`Ctrl+A`/`Ctrl+E` 和选择键映射到行/缓冲区边界，并把 `session.first`/`session.last` 限定为 `ctrl+g`/`ctrl+alt+g` 以不占用 `Home`/`End`。
 - 两个条目的 Windows Terminal 脚本应把 `ctrl+enter` 的 `sendInput` 动作（CSI-u 序列 `\u001b[13;5u`）合并进 `settings.json` 并保留其他设置，同时支持备份、`-Uninstall` 恢复和 `-SettingsPath`。
 - 两个 `verify.ps1` 应检查各自版本的 schema、受管键位值和版本混用残留，并支持 `-Deep` 与 `-ConfigDir`。
+- CLI/TUI 键位与 Windows Terminal 的可选 `verify.ps1` 应在目标未安装或找不到 Windows Terminal 设置时输出 `SKIP` 并退出 0；目标已存在但解析失败、内容不符合模板、动作/绑定错误或冲突时输出 `FAIL` 并退出 1。
 - 两个测试脚本应使用临时配置目录和临时 Windows Terminal 设置文件覆盖安装、重复安装、卸载、配置保留和模板校验，不触碰真实配置。
 - CLI / TUI 键位条目应只修改各自版本的 CLI/TUI 全局配置：不修改 Desktop 的 `opencode.json(c)`，也不以 Desktop 插件方式安装。
 - V1 条目文档应记录该 CLI 配置方案已在 OpenCode V1 上实际使用且未发现已知问题。

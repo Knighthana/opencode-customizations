@@ -139,7 +139,12 @@ try {
   Check 'fresh uninstall removes tui.jsonc created by installer' (-not (Test-Path -LiteralPath $configPath))
 
   $verifyOut = & $verify -ConfigDir $configDir *>&1 | Out-String
-  Check 'verify fails without installed tui.jsonc' ($LASTEXITCODE -ne 0) $verifyOut.Trim()
+  Check 'verify skips without installed tui.jsonc' ($LASTEXITCODE -eq 0 -and $verifyOut -match '(?m)^SKIP:' -and $verifyOut -notmatch '\[FAIL\]') $verifyOut.Trim()
+
+  Write-Utf8Text $configPath '{"$schema":"https://opencode.ai/tui.json","keybinds":{}}'
+  $verifyBadOut = & $verify -ConfigDir $configDir *>&1 | Out-String
+  Check 'verify fails for installed incomplete tui.jsonc' ($LASTEXITCODE -ne 0 -and $verifyBadOut -match '\[FAIL\]') $verifyBadOut.Trim()
+  Remove-Item -LiteralPath $configPath -Force
 
   # --- Windows Terminal settings install / verify / uninstall ------------
   $wtInitial = [ordered]@{
@@ -153,6 +158,9 @@ try {
     )
   }
   Write-Utf8Text $wtSettingsPath ($wtInitial | ConvertTo-Json -Depth 20)
+
+  $wtSkipOut = & $wtVerify -SettingsPath $wtSettingsPath *>&1 | Out-String
+  Check 'Windows Terminal verify skips when action is not installed' ($LASTEXITCODE -eq 0 -and $wtSkipOut -match '(?m)^SKIP:' -and $wtSkipOut -notmatch '\[FAIL\]') $wtSkipOut.Trim()
 
   & $wtInstall -SettingsPath $wtSettingsPath | Out-Null
 
@@ -181,6 +189,9 @@ try {
   Check 'Windows Terminal uninstall keeps unrelated settings' ((@(Get-WtEntryById $wtRolled 'actions' 'User.keep')).Count -eq 1 -and (@(Get-WtEntryById $wtRolled 'keybindings' 'Terminal.CopyToClipboard')).Count -eq 1)
   Check 'Windows Terminal uninstall removes state and backup' (-not (Test-Path -LiteralPath $wtStatePath) -and -not (Test-Path -LiteralPath $wtBackupPath))
 
+  $wtSkipOut = & $wtVerify -SettingsPath $wtSettingsPath *>&1 | Out-String
+  Check 'Windows Terminal verify skips after uninstall' ($LASTEXITCODE -eq 0 -and $wtSkipOut -match '(?m)^SKIP:' -and $wtSkipOut -notmatch '\[FAIL\]') $wtSkipOut.Trim()
+
   & $wtInstall -SettingsPath $wtSettingsPath -Uninstall | Out-Null
   Check 'Windows Terminal second uninstall is safe' ((@(Get-WtEntryById (Read-Json $wtSettingsPath) 'actions' 'User.keep')).Count -eq 1)
 
@@ -194,6 +205,8 @@ try {
     )
   }
   Write-Utf8Text $wtSettingsPath ($wtPreexisting | ConvertTo-Json -Depth 20)
+  $wtWrongOut = & $wtVerify -SettingsPath $wtSettingsPath *>&1 | Out-String
+  Check 'Windows Terminal verify fails for installed wrong action' ($LASTEXITCODE -ne 0 -and $wtWrongOut -match '\[FAIL\]') $wtWrongOut.Trim()
   & $wtInstall -SettingsPath $wtSettingsPath | Out-Null
   $wtReplaced = Read-Json $wtSettingsPath
   $replacedAction = @(Get-WtEntryById $wtReplaced 'actions' 'User.sendInput.CtrlEnter')

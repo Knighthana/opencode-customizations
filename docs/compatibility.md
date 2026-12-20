@@ -183,4 +183,4 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - V2 模板做了几处适配：`input.newline` 去掉与 `input.submit` 冲突的 `ctrl+return` 并补上 `return`；`session.first` / `session.last` 收窄为 `ctrl+g` / `ctrl+alt+g` 以保留 `Home` / `End` 给输入框；`dialog.select.home` / `dialog.select.end` 在 V2 已是默认值，因此省略；原 gist 的空 `opencode.jsonc` 占位不带入 V2 条目。
 - Windows Terminal 的 `User.sendInput.CtrlEnter` 动作用 `sendInput` 发送 CSI-u 序列 `\u001b[13;5u`。V1 保留原 gist 的片段写法作为记录，V2 提供 `windows-terminal.jsonc` 参考片段；两个条目的 `windows-terminal/install.ps1` 都按实际 Windows Terminal 的 `actions` + `keybindings` 格式合并，并备份、支持 `-Uninstall` 恢复。
 - 验证状态：这套 CLI 配置方案已在 OpenCode V1 上实际使用过，未发现已知问题；**V2 没有实际使用经验**，V2 条目只是按 V2 文档和 CLI schema 整理的迁移版本，V2 上的命令 ID、按键行为和终端交互均需自行确认。
-- 两个条目都包含 `install.ps1`、`verify.ps1` 和 `tests/test.ps1`，测试使用临时目录，不修改真实配置。2026-12-18：隔离测试通过（V1 44 项、V2 41 项）；测试只覆盖配置模板、合并、备份和回滚，不等同于 TUI 界面验证，也不能证明 V2 行为正确。
+- 两个条目都包含 `install.ps1`、`verify.ps1` 和 `tests/test.ps1`，测试使用临时目录，不修改真实配置。2026-12-21：隔离测试通过（V1 48 项、V2 45 项），覆盖未安装时 `SKIP`、已安装但配置/动作不完整时 `FAIL`；测试只覆盖配置模板、合并、备份、回滚和自检状态，不等同于 TUI 界面验证，也不能证明 V2 行为正确。

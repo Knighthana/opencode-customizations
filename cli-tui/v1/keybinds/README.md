@@ -75,7 +75,7 @@ powershell -File .\cli-tui\v1\keybinds\windows-terminal\verify.ps1
 powershell -File .\cli-tui\v1\keybinds\tests\test.ps1
 ```
 
-`verify.ps1 -Deep` 检查模板和全局 `tui.jsonc` 的 V1 schema、受管键位值、是否混入 V2 点分键名和多余模板键；Windows Terminal 自检检查动作序列、`ctrl+enter` 绑定和无冲突。全部 `PASS` 只证明配置、安装和回滚结构正确，不能替代实际 TUI 按键验证。
+`verify.ps1 -Deep` 检查模板和全局 `tui.jsonc` 的 V1 schema、受管键位值、是否混入 V2 点分键名和多余模板键。`tui.jsonc` 未安装时输出 `SKIP` 并退出 0；已安装但解析失败、内容不符合模板或混入 V2 键名时输出 `FAIL` 并退出 1。Windows Terminal 自检在找不到设置文件或 `User.sendInput.CtrlEnter` 未安装时输出 `SKIP` 并退出 0；动作已存在但序列/绑定错误或与其他 `ctrl+enter` 冲突时输出 `FAIL` 并退出 1。全部 `PASS` 只证明配置、安装和回滚结构正确，不能替代实际 TUI 按键验证。
 
 ## 限制
 

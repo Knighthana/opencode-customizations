@@ -96,7 +96,6 @@ if ($templateKeybinds -is [System.Collections.IDictionary]) {
 $config = $null
 $configKeybinds = $null
 $configExists = Test-Path -LiteralPath $configPath
-Add-Check 'cli.json present' $configExists $configPath
 
 if ($configExists) {
   try {
@@ -151,6 +150,10 @@ if (Test-Path -LiteralPath $legacyTui) {
 
 $failed = @($checks | Where-Object { -not $_.Ok })
 Write-Host ''
+if ($failed.Count -eq 0 -and -not $configExists) {
+  Write-Host ("SKIP: cli.json is not installed at {0}. Run install.ps1 first." -f $configPath)
+  exit 0
+}
 if ($failed.Count -eq 0) {
   Write-Host 'All checks passed.'
   exit 0
