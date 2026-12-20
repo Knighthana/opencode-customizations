@@ -1,5 +1,10 @@
 # Changelog
 
+## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级）
+
+- 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，标注尚未在本机升级实测。
+- `enter-newline/README.md` 注明 2.6.5+ 原生快捷键可替代本插件，升级后优先用原生绑定并禁用/卸载插件。
+
 ## Desktop 2.6.1 — 2026-12-20
 
 - 对照上游 `v2.6.1` 源码复核 Desktop 2.6.1 的原生提交规则（与 2.6.3 一致）：`Ctrl+Enter` = `prompt.submit.alternate`（与 `后续消息行为` 相反），`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队），`Alt+Shift+Enter`（Windows/Linux）与 macOS 的 `Ctrl+Enter` = `prompt.submit.inPlace`（默认投递、不滚动时间线），`prompt.dictate` = `Ctrl+Shift+M`；`Commands.Run` 对非内置插件只允许运行自己的命令。`enter-newline` README、根 README、`docs/requirements.md`、`docs/compatibility.md`、`docs/desktop-internals.md` 补充 2.6.1 适用说明与源码复核依据。

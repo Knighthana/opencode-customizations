@@ -320,7 +320,16 @@ $env:BUN_BE_BUN = "1"
 - 原生提交规则（`session/inbox/send.rs`）：`SubmitMode::Default` 按 `followUpBehavior`（`Steer` / `Queue`）；`SubmitMode::Alternate`（`Mod+Enter`）使用相反投递；`SubmitMode::QueueFirst`（`Alt+Enter`）运行中始终优先加入队列，与系统设置无关；`SubmitMode::InPlace` 不滚动时间线。
 - 因此 `enter-newline` 2.3.0 的 `runDelivery()` 调用 `Commands.Run("prompt.submit*")` 在 2.6.1 / 2.6.3 上失败，按键落回原生处理；2.4.0 只保留 `newline` 命令（`Composer.InsertText("\n")`），其余投递由用户按原生规则配置“后续消息行为”。2026-12-18 上游 `dev` 的 contract 1.22（PR #72499）把 `Commands.Run` 允许列表扩大到部分 UI / `server-write` 命令，但仍未包含 `prompt.submit*`，`Composer` 也仅增加 `Submitted` 信号等观察接口，仍无提交方法。
 
+## OpenCode Desktop 2.6.4–2.6.6（预备调查，2026-12-21）
+
+- 本机仍为 2.6.1；以下按上游 release notes 与 tag 源码摘录，尚未在新版本实测。
+- 2.6.4 / 2.6.5 / 2.6.6 的 Psychoscript contract 均为 1.22；`contract.json` 的 versioning 规则写明同 major 的旧 minor 插件原样运行，新 minor 只做增量，未知可选 props 会告警并回退默认值。现有六个插件 manifest 的 `contract = "1.21"` 在 2.6.4+ 的兼容性预期成立，升级后仍以实际日志和 `verify -Deep` 为准。
+- 2.6.5 `packages/desktop/crates/opencode-ui/src/keymap/mod.rs` 把 `Submit`、`Newline`、`SubmitAlternate`、`SubmitFirst`、`SubmitInPlace` 加入 `PROMPT: [SubmitFirst, SubmitInPlace, SubmitAlternate, Submit, Newline]`，用 `scoped(...)` 注册在 `Prompt` 分组，默认键位与 2.6.1 相同并新增 `Newline`（`prompt.newline`，默认 `shift+enter`，macOS 另含 `alt+shift+enter`）。`Settings > Shortcuts > Prompt` 可录制改键；因此 `enter-newline` 在 2.6.5+ 可以退役，优先用原生 `prompt.newline`。
+- 2.6.4 起 `persistent-pty.ts` 的 `configuredShell` 仍在（2.6.3 首次加入），用于解析位置配置的 `shell`。
+- 2.6.6 的 GUI 插件发现改为按 server 作用域（Web / 远程 Desktop），`GET /api/plugin/gui?include=files` 返回 bundle 文件；本机 host server 的插件仍保留。
+- 升级到 2.6.4+ 后第一步仍按 `docs/compatibility.md` 的升级流程跑六个 `verify.ps1 -Deep` 和测试，再验证实际界面。
+
 ## 注意
 
-- 这些是 2.3.0–2.6.3 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
+- 这些是 2.3.0–2.6.6 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
 - 不要把个人机器的绝对路径、token、日志内容提交到本仓库。

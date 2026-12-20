@@ -32,6 +32,10 @@
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
+## Desktop 2.6.5+（预备，尚未在本机实测）
+
+上游 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放了 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。升级到 2.6.5+ 后可以直接把 `prompt.newline` 设为 `Enter`、`prompt.submit` 设为 `Mod+Enter` 等，原生完成本插件的换行功能并额外支持独立配置插话/排队键位；建议升级后优先使用原生快捷键，并禁用或卸载 `enter-newline`，避免绑定重复。2.6.1 / 2.6.3 没有这组可改键动作，仍按上一节配置。
+
 ## 功能与按键
 
 | 功能 | 默认按键 | 行为 |

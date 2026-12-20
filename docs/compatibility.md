@@ -167,6 +167,15 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
 - **Desktop 2.6.1 / 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.1 / 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
 
+## Desktop 2.6.4–2.6.6 预备记录（2026-12-21，本机尚未升级）
+
+- 上游最新 release 为 `v2.6.6`（2026-12-20）；本机仍是 Desktop 2.6.1，下面内容来自上游 release notes 与 tag 源码，升级后仍需实际复核。
+- 2.6.4 起 Psychoscript contract 升到 1.22（`opencode-plugin-spec/contract.json`）；contract 规则保证同 major 的旧 minor 插件无需修改即可运行，现有插件 manifest 的 `contract = "1.21"` 可继续加载。该版本同时扩展 GUI 插件 SDK（零构建 TS/JSX、新槽位/菜单、`ui.canvas`/`ui.chart` 等），`Commands.Run` 的允许列表扩大但未包含 `prompt.submit*`。
+- 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放 5 个可改键动作：`prompt.submit`（默认 `Enter`）、`prompt.newline`（默认 `Shift+Enter`；macOS 还含 `Option+Shift+Return`）、`prompt.submit.alternate`（默认 `Mod+Enter` / `Mod+Shift+Enter`，与 `后续消息行为` 相反）、`prompt.submit.first`（默认 `Alt+Enter`，运行中始终优先排队）、`prompt.submit.inPlace`（默认 macOS `Ctrl+Enter`、Windows/Linux `Alt+Shift+Enter`）；源码分发顺序为 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`。2.6.5+ 可以把 `prompt.newline` 改到 `Enter`、`prompt.submit` 改到 `Mod+Enter`，原生完成原先 `enter-newline` 的目标并进一步独立改键；升级后应优先试用原生绑定，并将 `enter-newline` 禁用或卸载，避免重复绑定。
+- 2.6.4 起 `persistentPty.create` 持续传入 `configuredShell`（2.6.3 已加入），`msys-shell` 的内置持久终端跟随配置 `shell` 在 2.6.4+ 预期继续成立，升级后复核。
+- 2.6.6 为 OpenCode Web / 远程服务器增加实验性 GUI 插件支持，按服务器隔离发现、密钥、刷新与重连，并在 `Settings > Extensions > Plugins` 只显示所选服务器的插件；本机桌面插件仍作为 host server 插件保留。升级后需实际核对 4 个窗口插件的加载与信任状态。
+- 2.6.4–2.6.6 的 sidebar / 会话列表和快捷键覆盖也有较多改动；`session-overview` 继续按 2.6.3+ 的建议（可选、推荐不安装），升级后检查其余插件入口是否仍在预期位置。
+
 ## CLI / TUI 键位的版本差异
 
 - V1 条目在 `cli-tui/v1/keybinds/`：终端客户端使用 `tui.jsonc`（`https://opencode.ai/tui.json`）和下划线命令 ID（如 `input_submit`、`messages_first`）；条目保留原 gist 文件，安装脚本写入全局 `~/.config/opencode/tui.jsonc`，只适用于 OpenCode V1 TUI。
