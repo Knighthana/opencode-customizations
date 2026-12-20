@@ -20,19 +20,19 @@ function Add-Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
   $checks.Add([pscustomobject]@{ Name = $Name; Ok = $Ok; Detail = $Detail })
 }
 
-$settingsPath = $null
+$resolvedSettingsPath = $null
 try {
-  $settingsPath = Resolve-WtSettingsPath $SettingsPath
-  Add-Check 'Windows Terminal settings.json present' (Test-Path -LiteralPath $settingsPath) $settingsPath
+  $resolvedSettingsPath = Resolve-WtSettingsPath $SettingsPath
+  Add-Check 'Windows Terminal settings.json present' (Test-Path -LiteralPath $resolvedSettingsPath) $resolvedSettingsPath
 }
 catch {
   Add-Check 'Windows Terminal settings.json present' $false $_.Exception.Message
 }
 
 $settings = $null
-if ($settingsPath -and (Test-Path -LiteralPath $settingsPath)) {
+if ($resolvedSettingsPath -and (Test-Path -LiteralPath $resolvedSettingsPath)) {
   try {
-    $settings = Read-WtSettings $settingsPath
+    $settings = Read-WtSettings $resolvedSettingsPath
     Add-Check 'settings.json parses as JSON object' $true ''
   }
   catch {

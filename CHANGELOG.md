@@ -4,6 +4,7 @@
 
 - 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，标注尚未在本机升级实测。
 - `enter-newline/README.md` 注明 2.6.5+ 原生快捷键可替代本插件，升级后优先用原生绑定并禁用/卸载插件。
+- 修复 `cli-tui/v1`、`cli-tui/v2` 的 `windows-terminal/verify.ps1` 里局部 `$settingsPath` 与参数 `$SettingsPath` 大小写互相覆盖的问题，使 `-SettingsPath` 对隔离测试真正生效（V1 44 项、V2 41 项通过）。
 
 ## Desktop 2.6.1 — 2026-12-20
 
