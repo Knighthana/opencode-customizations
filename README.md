@@ -2,7 +2,7 @@
 
 给 OpenCode Desktop 补上几个原生没有的功能，并提供 OpenCode CLI / TUI 的键位定制：
 
-- **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.1 / 2.6.3 的插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成，配置方法见[下文](#enter-newline)。
+- **enter-newline**：让 `Enter` 换行（可改键）；仅用于 Desktop 2.6.1 / 2.6.3，2.6.5+（已在 2.6.7 实测）改用原生 `prompt.newline` 快捷键并卸载本插件，见[下文](#enter-newline)。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装。
@@ -26,14 +26,17 @@
 | `2.6.1-v0.2.0` | 2.6.1（Rune / Psychoscript） | 六个插件全部安装并启用；`session-overview` 默认开启（2.6.1 没有原生 Home） |
 | `2.6.3-v0.3.0` | 2.6.3（Rune / Psychoscript） | 推荐 `enter-newline`、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`session-overview` 为**可选安装、推荐不安装**（原生 Home 与 `Alt+Home` 已回归）；已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview` |
 
+**Desktop 2.6.5+（已在 2.6.7 实测）**：推荐 `net-proxy` 2.1.0+、`opencode-lsp`、`session-directory`、`msys-shell`；`enter-newline` 退役（原生 prompt 快捷键先于插件命令分发，请卸载/禁用它并把原生 `prompt.newline` 设为 `Enter`、`prompt.submit` 解除绑定）；`session-overview` 仍为**可选安装、推荐不安装**（2.6.7 上已安装时能打开任务全览面板，但会覆盖原生 Home 图标并占用 `Alt+Home`）。
+
 `cli-tui/` 下的 V1 / V2 键位按 CLI / TUI 版本分别维护，不参与 Desktop 插件里程碑分配。
 
 ## 我该装哪个？
 
 | 你的情况 | 装这个 |
 | --- | --- |
-| 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline`（`Enter` 换行；插话/排队见[配置表](#enter-newline)） |
-| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送（2.6.1 / 2.6.3 需按配置表设置） | `enter-newline` |
+| 经常写多行 prompt，受够了 `Enter` 直接发送（Desktop 2.6.1 / 2.6.3） | `enter-newline`（`Enter` 换行；插话/排队见[配置表](#enter-newline)） |
+| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送（Desktop 2.6.1 / 2.6.3） | `enter-newline` |
+| Desktop 2.6.5+（含 2.6.7）想让 `Enter` 换行 | 不用装插件：`Settings > Shortcuts > 提示` 把原生 **Insert newline** 设为 `Enter`，冲突时 Replace（解绑 `Send prompt`），并卸载 `enter-newline` |
 | 有时需要代理访问模型或网页，有时又不需要 | `net-proxy` |
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
@@ -59,7 +62,7 @@ CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `c
 在仓库根目录执行：
 
 ```powershell
-# Enter 换行（Ctrl+Enter 插话 / Alt+Enter 排队由原生快捷键和“后续消息行为”设置决定）
+# Enter 换行：仅 Desktop 2.6.1 / 2.6.3；2.6.5+ 请改用原生 prompt.newline（见上面的迁移步骤）
 powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 
 # 输入框上方的代理开关
@@ -106,7 +109,24 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`ne
 
 ## enter-newline
 
-插件提供一个可改键的「插入换行」命令，默认把 `Enter` 变成换行：
+**Desktop 2.6.5+（已实测 2.6.7）请使用原生快捷键，不要安装本插件。** 2.6.5 在
+`Settings > Shortcuts > 提示` 开放了原生 `prompt.newline`（Insert newline）等五个 prompt
+动作；2.6.7 在输入框里先分发原生 prompt 快捷键、再分发插件命令，所以本插件绑定的
+`Enter` 在 2.6.7 上不再拦截按键（会直接发送消息）。迁移步骤：
+
+1. 运行 `install.ps1 -Uninstall` 从 `opencode.json` 移除本插件（或在
+   `Settings > Extensions > Plugins` 关闭 `Enter Newline`）；
+2. 在 `Settings > Shortcuts > 提示` 把原生 **Insert newline**（默认 `Shift+Enter`）录制为
+   `Enter`；
+3. 冲突提示同时列出 `Send prompt` 和插件「插入换行」时选择 **Replace**。结果是
+   `prompt.newline = "enter"`、`prompt.submit = "none"`，并保留默认的
+   `Ctrl+Enter`（另一种方式发送，引导/排队）、`Alt+Enter`（排到最前）、
+   `Alt+Shift+Enter`（发送时不滚动到底部）；
+4. 不要把 `prompt.submit` 改到 `Mod+Enter`：它与默认 `prompt.submit.alternate` 冲突，且
+   分发顺序让 `alternate` 先命中，`Ctrl+Enter` 仍会是原来的反向投递。
+
+以下仅适用于 **Desktop 2.6.1 / 2.6.3**。插件提供一个可改键的「插入换行」命令，默认把
+`Enter` 变成换行：
 
 | 按键 | 安装后 |
 | --- | --- |
@@ -129,7 +149,7 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`ne
 | `Enter` 作为原生发送键、`Ctrl+Enter` 排队 | 设为**引导（Steer）**，并解除「插入换行」的 `Enter` 绑定或禁用插件 |
 | 自定义插话 / 排队键位，或让 `Alt+Enter` 插话引导 | 2.6.1 / 2.6.3 暂不支持，需等待上游提交 API |
 
-详细说明、按键改法和限制见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
+详细说明、2.6.5+ 原生迁移步骤、按键改法和限制见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
 
 ## net-proxy
 
@@ -212,7 +232,7 @@ powershell -File .\cli-tui\v1\keybinds\windows-terminal\verify.ps1
 powershell -File .\cli-tui\v2\keybinds\windows-terminal\verify.ps1
 ```
 
-全部 `PASS` 说明文件和配置完整，不代表所有插件都推荐启用：`session-overview` 在 Desktop 2.6.3 上仍能加载，但推荐在 `Settings > Extensions > Plugins` 禁用（见[版本与里程碑](#版本与里程碑)）。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试只适用于 Electron 版本，在 Rune 版本会提示 `Skipped` 并跳过；OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
+全部 `PASS` 说明文件和配置完整，不代表所有插件都推荐启用：`session-overview` 在 Desktop 2.6.3+ 上仍能加载，但推荐在 `Settings > Extensions > Plugins` 禁用；`enter-newline` 在 Desktop 2.6.5+ 上应按上面的迁移步骤卸载（卸载后它的 `verify.ps1 -Deep` 会因配置不再指向本插件而失败，属预期）。插件失效时只会失去对应功能，不会让 Desktop 无法启动。旧的无头浏览器测试只适用于 Electron 版本，在 Rune 版本会提示 `Skipped` 并跳过；OpenCode Desktop 2.6.1 的 Rune 版本改用 `verify.ps1 -Deep` 和实际界面验证；`opencode-lsp` 仍有协议和真实语言服务器的测试，`msys-shell` 有安装/回滚隔离测试。行为测试和更多排查步骤见各插件自己的 README 和 [`docs/compatibility.md`](docs/compatibility.md)。
 
 ```powershell
 powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1

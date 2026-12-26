@@ -31,7 +31,7 @@ Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
-| `AddComposerPill` / `AddSlot`（`new-session.composer.after`、`home.main`）/ `Command` | Psychoscript API | 中 | `verify.ps1 -Deep` + 实际界面验证 |
+| `AddComposerPill` / `AddSlot`（`home.main`；2.6.7 起不再使用 `new-session.composer.after`）/ `Command` | Psychoscript API | 中 | `verify.ps1 -Deep` + 实际界面验证 |
 | `Server.RpcAsync("net-proxy", ...)` + 服务端 `index.ts` RPC | Psychoscript / 服务端插件 API | 中 | 服务端 `plugin list` / 日志 + 实际切换 |
 | 服务进程的 `fetch` 读取 `HTTP(S)_PROXY` | OpenCode 服务端行为 | 中 | 手动切换后观察出口；没有自动化测试 |
 
@@ -67,6 +67,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装；追加复核发现 `enter-newline` 2.3.0 的 steer/queue/system 因 `Commands.Run` 权限失败，已改为 2.4.0 仅保留插入换行并给出配置表 | 通过（含 `enter-newline` 功能收缩） |
 | 2026-12-19 | 2.6.1 | 2.6.1 | Windows | `msys-shell`：显式 `-BashPath` 安装并启用 + `verify -Deep`；tests 29 通过（有序候选/无效列表不改配置/真实文件身份/API 发现项复用）；agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；GUI 手动改选 PowerShell 后 agent shell 实际走 PowerShell，恢复 bash 后正常 | 通过 |
 | 2026-12-20 | 2.6.1 | 2.6.1 | Windows | 按上游 `v2.6.1` 源码复核原生提交键位与 `Commands.Run` 拒绝；6 个插件 `verify -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；`Settings > Shortcuts` 搜索「换行」仅显示 `enter-newline` 的「插入换行」默认 `Enter`；界面重置残留 keybind 后 `settings.v3.keybinds = {}`；确认 2.6.1 持久终端不读取配置 `shell` | 通过 |
+| 2026-12-26 | 2.6.7 | 2.6.7 | Windows | 从 2.6.1 直接升级复核：4 个 Psychoscript 窗口插件（contract 1.21）显示 On；服务端 `opencode-lsp` / `msys-shell` / `net-proxy` 加载；`lsp` tools 可用（`lsp.servers` 列出内置服务器）；`msys-shell` agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；实测发现并修复 `net-proxy` 新会话页重复胶囊（2.1.0）、`enter-newline` 的 `Enter` 不再拦截按键（改用原生 `prompt.newline=enter` + `prompt.submit=none` 并卸载插件，重置后清理残留键位）；`session-overview` 任务全览面板、`session-directory` 目录选择器、net-proxy 直连/auto 切换均实测可用；保留的 5 个插件 `verify -Deep` + `check-public.ps1` 通过 | 通过（`enter-newline` 在 2.6.7 上退役并卸载） |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -167,14 +168,27 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
 - **Desktop 2.6.1 / 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.1 / 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
 
-## Desktop 2.6.4–2.6.6 预备记录（2026-12-21，本机尚未升级）
+## Desktop 2.6.4–2.6.6 预备记录（2026-12-21；已在 2.6.7 上复核）
 
-- 上游最新 release 为 `v2.6.6`（2026-12-20）；本机仍是 Desktop 2.6.1，下面内容来自上游 release notes 与 tag 源码，升级后仍需实际复核。
+- 上游最新 release 当时为 `v2.6.6`（2026-12-20）；本机当时仍是 Desktop 2.6.1，下面内容来自上游 release notes 与 tag 源码。2026-12-26 本机直接升级到 2.6.7，实际复核结果见下一节；其中关于 `prompt.submit = Mod+Enter` 的推测已按实测修正。
 - 2.6.4 起 Psychoscript contract 升到 1.22（`opencode-plugin-spec/contract.json`）；contract 规则保证同 major 的旧 minor 插件无需修改即可运行，现有插件 manifest 的 `contract = "1.21"` 可继续加载。该版本同时扩展 GUI 插件 SDK（零构建 TS/JSX、新槽位/菜单、`ui.canvas`/`ui.chart` 等），`Commands.Run` 的允许列表扩大但未包含 `prompt.submit*`。
-- 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放 5 个可改键动作：`prompt.submit`（默认 `Enter`）、`prompt.newline`（默认 `Shift+Enter`；macOS 还含 `Option+Shift+Return`）、`prompt.submit.alternate`（默认 `Mod+Enter` / `Mod+Shift+Enter`，与 `后续消息行为` 相反）、`prompt.submit.first`（默认 `Alt+Enter`，运行中始终优先排队）、`prompt.submit.inPlace`（默认 macOS `Ctrl+Enter`、Windows/Linux `Alt+Shift+Enter`）；源码分发顺序为 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`。2.6.5+ 可以把 `prompt.newline` 改到 `Enter`、`prompt.submit` 改到 `Mod+Enter`，原生完成原先 `enter-newline` 的目标并进一步独立改键；升级后应优先试用原生绑定，并将 `enter-newline` 禁用或卸载，避免重复绑定。
+- 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放 5 个可改键动作：`prompt.submit`（默认 `Enter`）、`prompt.newline`（默认 `Shift+Enter`；macOS 还含 `Option+Shift+Return`）、`prompt.submit.alternate`（默认 `Mod+Enter` / `Mod+Shift+Enter`，与 `后续消息行为` 相反）、`prompt.submit.first`（默认 `Alt+Enter`，运行中始终优先排队）、`prompt.submit.inPlace`（默认 macOS `Ctrl+Enter`、Windows/Linux `Alt+Shift+Enter`）；源码分发顺序为 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`。升级后应优先使用原生绑定并禁用或卸载 `enter-newline`。**注意**：2.6.7 实测 `prompt.submit` 不应改到 `Mod+Enter`（会与 `prompt.submit.alternate` 冲突且 `alternate` 先命中）；实际做法是把 `prompt.newline` 设为 `Enter`，冲突时 Replace 使 `prompt.submit` 变为 `none`，详见下一节。
 - 2.6.4 起 `persistentPty.create` 持续传入 `configuredShell`（2.6.3 已加入），`msys-shell` 的内置持久终端跟随配置 `shell` 在 2.6.4+ 预期继续成立，升级后复核。
 - 2.6.6 为 OpenCode Web / 远程服务器增加实验性 GUI 插件支持，按服务器隔离发现、密钥、刷新与重连，并在 `Settings > Extensions > Plugins` 只显示所选服务器的插件；本机桌面插件仍作为 host server 插件保留。升级后需实际核对 4 个窗口插件的加载与信任状态。
 - 2.6.4–2.6.6 的 sidebar / 会话列表和快捷键覆盖也有较多改动；`session-overview` 继续按 2.6.3+ 的建议（可选、推荐不安装），升级后检查其余插件入口是否仍在预期位置。
+
+## OpenCode Desktop 2.6.7 的变化（2026-12-26 本机实测）
+
+- 本机从 2.6.1 直接升级到 2.6.7（CLI 2.6.7），没有经过 2.6.4–2.6.6；升级后 `Settings > Extensions > Plugins` 中 `enter-newline`、`net-proxy`、`session-overview`、`session-directory` 仍显示 On，`plugin_trust` 四条信任记录保留，服务端 `opencode-cli.exe plugin list` 列出 6 个本地插件，服务日志全部加载成功。`enter-newline` 随后按迁移步骤从全局配置卸载。
+- **contract 与 manifest**：`opencode-plugin-spec/contract.json` 从 1.22 升到 1.23，只增加 `AudioPosition` 类型与 `Video` / `Audio` 服务成员，没有修改或删除已有 API；现有 1.21 manifest 继续按同 major 兼容规则加载，无需修改 `plugin.toml`。
+- **2.6.7 的运行时重构和加固**：内置插件改为预编译/延迟加载，`plugin_host` 多个大文件拆分；升级覆盖了大量性能与会话列表改动。安全加固（PR #73809 / #73856 / #73886 / #73901）把远程 GUI 插件严格限制在来源服务器，把 `Contracts.Use/Provide` 的内置命名空间和 `Console.Lines/Clear/Eval` 限制为特权插件，并校验 `Server.*` 请求路径必须以单个 `/` 开头、不含反斜杠或控制字符。我们的 6 个插件都只声明为本地/本机服务端插件，不调用 `Console` 或 `Contracts`，`Server.RequestAsync` / `RpcAsync` 路径都是单个 `/api/...` 或 RPC 名，因此不受这批收紧影响。2.6.7 移除的 `env_secrets` / `idle_compaction` / `wait` 实验和 composer media pill 也与这些插件无关。
+- **`enter-newline` 在 2.6.7 上失效（改用原生 `prompt.newline`）**：实测在新建会话输入 `abc` 后按 `Enter`，消息被直接发送而不是插入换行。对照上游 `v2.6.7` 源码：`shell/view/composer/keys.rs` 的 `composer_on_key_inner` 先调用 `dispatch_prompt_key`（按 `PROMPT` 顺序匹配原生 `prompt.*` 快捷键），之后才走插件命令的 `shortcuts::dispatch_shortcut`；因此原生 `prompt.submit`（默认 `Enter`）抢先提交，插件绑定 `Enter` 的「插入换行」没有机会运行。`Settings > Shortcuts` 里仍同时列出「插入换行」（插件，Enter）和原生 `Insert newline`（`Shift+Enter`）、`Send prompt`（`Enter`）。
+  - 本机迁移结果：在 `Settings > Shortcuts > 提示` 点原生 **Insert newline** 的键位并录制 `Enter`，冲突提示列出 `Send prompt` 与插件「插入换行」，点 **Replace** 后 `settings.v3.keybinds` 写入 `prompt.newline = "enter"`、`prompt.submit = "none"`、`enter-newline.newline = "none"`；随后卸载 `enter-newline` 插件，并在快捷键页「重置为默认值」后重新录制一次 `Insert newline = Enter` / Replace，清掉残留的 `enter-newline.newline: none`，最终 `settings.v3.keybinds = {"prompt.newline":"enter","prompt.submit":"none"}`。实测新会话中输入 `abc` + `Enter` 得到两行草稿且不发送，再按 `Ctrl+Enter` 正常发送并保留换行。
+  - 不要按 2.6.4–2.6.6 预备记录的猜测把 `prompt.submit` 改到 `Mod+Enter`：它和默认 `prompt.submit.alternate`（`Mod+Enter` / `Mod+Shift+Enter`）冲突，且 `PROMPT` 顺序 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline` 中 `SubmitAlternate` 排在 `Submit` 之前，`Mod+Enter` 仍会命中 `alternate`。让 `prompt.submit` 保持未绑定即可保留 `Ctrl+Enter` 反向投递 / `Alt+Enter` 优先排队 / `Alt+Shift+Enter` 原地发送的默认行为。2.6.1 / 2.6.3 没有原生 `prompt.newline` 抢占，仍可安装 `enter-newline` 2.4.0。
+- **`net-proxy` 新会话页重复胶囊（2.1.0 修复）**：2.6.7 的新会话页（草稿 composer）会像会话页一样渲染 `AddComposerPill`，而插件同时注册了 `new-session.composer.after` 槽位，导致新会话页出现两个「代理: 自动」胶囊（一个在输入框上方，一个在项目选择器下方）。2.1.0 删除了 `new-session.composer.after` 槽位，只保留 `AddComposerPill`（会话页 + 新会话页）和 `home.main`（原生 Home 视图会话列表上方）。实测会话页一个胶囊、新会话页一个胶囊、Home 视图一个胶囊；打开胶囊菜单切到「直连」后 `net-proxy.json` 从 `auto` 变为 `direct`，再切回「不干预（auto）」恢复 `auto`，RPC 与状态文件正常。
+- **`session-overview` 在 2.6.7 上仍可用但继续不推荐**：2.6.7 的顶部标签栏顺序为菜单、原生 Home（`sessions-stack`）、会话搜索、自动化；插件 `window.overlay` 固定 `pin: { left: 52, top: 8 }` 实际盖住的是原生 Home 图标（同一 `sessions-stack` 图标），而不是 2.6.1 时的会话搜索图标，所以搜索和自动化图标仍可见。实测点击该位置的图标打开的是插件的「任务全览」对话框（显示 24 个会话、搜索框、全部/运行中/需关注筛选，以及每行的打开/改名/归档/删除按钮），原生 Home 按钮和 `Alt+Home` 被插件入口占用。该插件在 2.6.3+ 仍按版本分配为可选安装、推荐不安装；已安装用户可在 `Settings > Extensions > Plugins` 关闭 `Session Overview`。
+- **`opencode-lsp` / `msys-shell` / `session-directory` 在 2.6.7 上无需修改**：`opencode-cli.exe plugin list` 仍列出 `opencode-lsp` 与 `msys-shell`；agent 工具列表出现 `lsp.servers` / `lsp.diagnostics` 等工具，`lsp.servers` 正常返回内置服务器状态；`msys-shell` 的 `verify.ps1 -Deep` 通过且 agent shell 实测为 `BASH_VERSION=5.3.20(3)-release`、`MSYSTEM=UCRT64`、`CHERE_INVOKING=1`、`gcc` 指向 `/ucrt64/bin/gcc`；`session-directory` 的「更改目录」按钮能打开原生目录选择器（标题「选择另一个目录以继续此会话」）并取消，`/api/session/:id/move` 接口未变。
+- **本机 2.6.7 复核结果**：`msys-shell/tests/test.ps1` 29 通过；`lsp/tests/run.ps1` 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；两个旧 Electron 无头测试 `Skipped` 并退出 0；`check-public.ps1` 扫描 115 个文件无发现；保留的 4 个桌面插件（`net-proxy` 2.1.0、`opencode-lsp`、`session-overview`、`session-directory`）与 `msys-shell` 的 `verify.ps1 -Deep` 通过。`enter-newline` 已从配置卸载，其 `verify.ps1 -Deep` 的 `config points at this plugin` 按预期失败。
 
 ## CLI / TUI 键位的版本差异
 

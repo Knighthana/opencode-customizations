@@ -32,9 +32,37 @@
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
-## Desktop 2.6.5+（预备，尚未在本机实测）
+## Desktop 2.6.5+ / 2.6.7：改用原生快捷键（已在 2.6.7 实测）
 
-上游 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放了 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。升级到 2.6.5+ 后可以直接把 `prompt.newline` 设为 `Enter`、`prompt.submit` 设为 `Mod+Enter` 等，原生完成本插件的换行功能并额外支持独立配置插话/排队键位；建议升级后优先使用原生快捷键，并禁用或卸载 `enter-newline`，避免绑定重复。2.6.1 / 2.6.3 没有这组可改键动作，仍按上一节配置。
+Desktop 2.6.5 在 `Settings > Shortcuts > Prompt`（中文界面「快捷键 > 提示」）原生开放了
+`prompt.submit`（Send prompt）、`prompt.newline`（Insert newline）、
+`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。
+Desktop 2.6.7 在输入框里先分发这组原生 prompt 快捷键，再分发插件命令；因此本插件在
+2.6.1 / 2.6.3 上用来拦截 `Enter` 的「插入换行」命令在 2.6.7 上不再生效：`Enter` 会直接
+发送消息。升级到 2.6.5+ 后请改用原生绑定并卸载或禁用本插件。
+
+已在 Desktop 2.6.7 上实测的配置：
+
+1. 在 `Settings > Extensions > Plugins` 关闭 `Enter Newline`，或运行
+   `install.ps1 -Uninstall` 从 `opencode.json` 移除本插件；
+2. 打开 `Settings > Shortcuts > 提示`，找到原生 **Insert newline**（`prompt.newline`，
+   默认 `Shift+Enter`），录制 `Enter`；
+3. 出现冲突提示（`Send prompt` 和插件的 `插入换行` 都占用 `Enter`）时选择 **Replace**。
+   结果：`settings.v3.keybinds` 为 `{"prompt.newline":"enter","prompt.submit":"none"}`
+   （插件卸载前还会残留一个 `"enter-newline.newline":"none"`；卸载后在快捷键页点「重置为默认值」再重新录制一次 `Insert newline = Enter` / Replace，即可得到干净的 `{"prompt.newline":"enter","prompt.submit":"none"}`）；
+4. 保留原生默认的另外三个提交键：`Ctrl+Enter` = `prompt.submit.alternate`（与“后续消息
+   行为”相反）、`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队）、
+   `Alt+Shift+Enter` = `prompt.submit.inPlace`（按默认投递，不滚动时间线）。
+
+不要把 `prompt.submit` 改到 `Mod+Enter`：默认的 `prompt.submit.alternate` 已经占用
+`Mod+Enter` / `Mod+Shift+Enter`，且源码分发顺序是 `SubmitFirst`、`SubmitInPlace`、
+`SubmitAlternate`、`Submit`、`Newline`，所以 `Mod+Enter` 仍会命中 `alternate`。让
+`prompt.submit` 保持未绑定（替换冲突后自动变成 `none`）即可保留原来的
+`Ctrl+Enter` 反向投递 / `Alt+Enter` 排队行为。也可以在 `插件 > 提示` 搜索
+`newline` / `换行` 查看原生 **Insert newline** 与插件「插入换行」两条命令。
+
+2.6.1 / 2.6.3 没有这组可改键动作，也没有原生 `prompt.newline` 抢占按键，仍按上一节安装
+并使用本插件。
 
 ## 功能与按键
 
@@ -63,7 +91,8 @@
 
 - OpenCode Desktop 2.6.1+（Rune / Psychoscript 插件运行时，`plugin.toml` + `init.js`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
-- Desktop 2.6.1 / 2.6.3 上请先按上面的配置表调整“后续消息行为”。
+- **Desktop 2.6.5+ 请优先使用原生 `prompt.newline`，不要安装本插件**；仅在 2.6.1 / 2.6.3
+  上安装并按上面的配置表调整“后续消息行为”。
 
 在仓库根目录执行：
 
@@ -119,6 +148,10 @@ powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 - 当前代码在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上通过 `verify.ps1 -Deep`；2.6.1
   的提交键位与 `Commands.Run` 权限限制已对照上游 `v2.6.1` 源码复核。完整按键行为仍需
   在界面中确认。等上游提供提交 API 后可以恢复四个可改键功能。
+- Desktop 2.6.5+（已实测 2.6.7）的原生 prompt 快捷键先于插件命令分发，本插件无法再拦截
+  `Enter`；因此 2.6.5+ 应卸载/禁用本插件，改用原生 `prompt.newline`（见上文）。
+- 卸载后 `verify.ps1 -Deep` 的 `config points at this plugin` 会按预期失败（与 `msys-shell`
+  未安装时相同），表示配置已不再加载本插件。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)，
 版本变化见 [`docs/compatibility.md`](../../../../docs/compatibility.md)。

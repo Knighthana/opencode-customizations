@@ -9,7 +9,7 @@
 - **OpenCode Desktop 2.6.1**：**推荐安装并默认启用**。2.6.1 没有原生 Home / 任务全览入口，插件补回左上角图标、`Alt+Home` 和全部会话管理面板。
 - **OpenCode Desktop 2.6.3 及以后**：**可选安装，推荐不安装**。2.6.3 原生恢复了 Home 入口、`Alt+Home` / `Cmd+B` 快捷键，并把 Settings 移到 Home；继续启用本插件会造成左上角或标题栏图标重复 / 覆盖，且 `Alt+Home` 与原生快捷键冲突。
   - 已经安装的用户：在 `Settings > Extensions > Plugins` 关闭 **Session Overview** 开关，然后按 `Ctrl+R` 或重启 Desktop；需要彻底移除时运行 `install.ps1 -Uninstall`。
-  - 只有确实需要插件的全部会话搜索 / 状态筛选面板时，才在 2.6.3 上考虑启用。
+  - 只有确实需要插件的全部会话搜索 / 状态筛选面板时，才在 2.6.3+ 上考虑启用。2.6.7 上已验证插件仍能加载、左上角图标能打开任务全览面板（搜索、列表和操作按钮正常），但图标位置与原生 Home 重叠、`Alt+Home` 也与原生快捷键冲突。
 
 ## 安装
 
@@ -55,7 +55,7 @@ powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 - 依赖 Psychoscript 的 `Sessions`、`Tabs`、`Dialog`、`Server`、`AddSlot`、`AddDialog` API；Desktop 大版本升级后可能需要调整。
 - 列表使用 `Sessions.List({ server: "*" })`，只显示 App 已加载的会话；归档会话是否显示取决于 App 的列表数据。
 - 归档和删除通过服务端 `PATCH/DELETE /api/session/:id` 完成，失败时会弹出错误提示，不会静默假装成功。
-- 依赖 `window.overlay`：Sidebar 布局在标题栏左侧原生图标旁显示图标按钮；顶部标签页布局的标题栏左侧已被原生图标占满，因此在该布局下用任务全览图标替换会话搜索图标的位置（任务全览面板顶部自带会话搜索，搜索功能不会丢失），不占用更新图标或自动化图标。
-- 已在 OpenCode Desktop 2.6.1（Windows）上验证。在 Desktop 2.6.3 上仍可加载，但原生 Home 已回归，按上面的版本建议应保持禁用。
+- 依赖 `window.overlay`：Sidebar 布局在标题栏左侧原生图标旁显示图标按钮；顶部标签页布局在 2.6.1 上用任务全览图标替换会话搜索按钮位置，在 2.6.3+（含 2.6.7）上原生的 Home 按钮（同样是 `sessions-stack` 图标）排在搜索按钮之前，固定 `left: 52` 的覆盖层会盖住原生 Home 图标而不是搜索图标；因此搜索图标仍会显示，原生 Home 按钮和 `Alt+Home` 被插件入口占用。
+- 已在 OpenCode Desktop 2.6.1 与 2.6.7（Windows）上验证加载和任务全览面板；Desktop 2.6.3+ 原生 Home 已回归，按上面的版本建议应保持禁用。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

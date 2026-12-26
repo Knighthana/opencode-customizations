@@ -28,7 +28,7 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
 输入框上方会出现一个胶囊。会话里它在输入框上方；还没有会话时（新会话页，也就是
 第一轮消息发出之前），同一个开关也会出现在新会话的输入框上方，可以先选好代理
-再发第一条消息。
+再发第一条消息。原生 Home 视图会在会话列表上方再显示一次同一个开关。
 
 | 胶囊显示 | 含义 |
 | --- | --- |
@@ -94,12 +94,12 @@ Desktop 升级后如果胶囊消失或插件加载失败：
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 ```
 
-检查内容包括 `plugin.toml` / `init.js` / `index.ts` 是否齐全、manifest 字段与能力声明、全局配置是否指向本目录、服务端插件条目、代理状态文件是否合法，以及 `-Deep` 的 ComposerPill/RPC 契约。全部 `PASS` 说明文件与配置完整；界面上的胶囊和菜单还需要实际点一次确认。已在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上复核 `verify.ps1 -Deep`。
+检查内容包括 `plugin.toml` / `init.js` / `index.ts` 是否齐全、manifest 字段与能力声明、全局配置是否指向本目录、服务端插件条目、代理状态文件是否合法，以及 `-Deep` 的 ComposerPill/RPC 契约。全部 `PASS` 说明文件与配置完整；界面上的胶囊和菜单还需要实际点一次确认。已在 OpenCode Desktop 2.6.1 / 2.6.3 / 2.6.7（Windows）上复核 `verify.ps1 -Deep`。
 
 ## 限制
 
 - 窗口端使用 Psychoscript 的 `AddComposerPill` / `AddSlot` / `Server.RpcAsync` API，服务端沿用 TypeScript RPC；Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或菜单异常，不会静默改变网络走向。
-- 新会话页使用 `new-session.composer.after` 和 `home.main` 槽位显示同一个开关；Desktop 改掉槽位时只影响新会话页，会话里的胶囊不受影响。`@opencode/ui` 的 `ui.row`/`ui.col` 子节点必须传数组，传成可变参数会出现空菜单。
+- 会话页和新会话页都由 `AddComposerPill` 显示同一个开关（Desktop 2.6.7 的草稿 composer 也会渲染 composer pill），Home 视图用 `home.main` 槽位显示一次；不再使用 `new-session.composer.after`，否则 2.6.7 的新会话页会出现两个重复的代理开关。Desktop 改掉 `home.main` 槽位时只影响 Home 视图，会话和新会话页里的胶囊不受影响。`@opencode/ui` 的 `ui.row`/`ui.col` 子节点必须传数组，传成可变参数会出现空菜单。
 - 代理变量作用于服务进程的 `fetch`。使用 WebSocket transport 的 provider 可能不读取这些变量。
 - 切换只影响新请求，正在流式输出的响应不会迁移。
 - 切换到 `proxy` 时会先对上游做一次 1.5 秒 TCP 探测；连不上就按直连运行，胶囊显示 `代理: 中断·直连`。运行中不会自动复检，代理中途挂掉后需要手动切到直连。

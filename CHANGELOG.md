@@ -1,6 +1,15 @@
 # Changelog
 
-## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级）
+## Desktop 2.6.7 — 2026-12-26
+
+- 在 OpenCode Desktop 2.6.7（CLI 2.6.7，Windows）上完成从 2.6.1 的直接升级复核：contract 升到 1.23（只增加 Audio/Video 相关成员，1.21 manifest 无需修改），4 个窗口插件仍显示 On，服务端 6 个插件加载；`opencode-lsp` 的 `lsp.servers` 等工具可用、`lsp` tests 5 通过 / 1 跳过，`msys-shell` tests 29 通过且 agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc，`session-directory` 原生目录选择器可用，`session-overview` 任务全览对话框可用。
+- 2.6.7 加固远程/第三方 GUI 插件（远程来源作用域、内置 `Contracts` 与 `Console.Lines/Clear/Eval` 特权限制、`Server.*` 路径校验）以及大量运行时性能拆分；本仓库插件都是本地插件，不使用 `Console` / `Contracts`，不受影响。详见 `docs/compatibility.md`、`docs/desktop-internals.md`。
+- `enter-newline` 在 2.6.7 上退役：实测原生 prompt 快捷键先于插件命令分发，插件的 `Enter` 不再拦截按键而是直接发送消息。文档改为指导 2.6.5+ 使用原生 `prompt.newline`（设为 `Enter`，冲突时 Replace 使 `prompt.submit` 变为 `none`；不要把 `prompt.submit` 改到会与 `prompt.submit.alternate` 冲突的 `Mod+Enter`），并卸载/禁用插件（卸载后重置一次快捷键再重录可清掉残留的 `enter-newline.newline: none`）；`install.ps1` 输出和 `verify.ps1 -Deep` 同步更新。2.6.1 / 2.6.3 仍按原方式使用本插件。
+- `net-proxy` 2.1.0：2.6.7 的新会话页草稿 composer 也会渲染 `AddComposerPill`，与插件原有的 `new-session.composer.after` 槽位叠加出两个重复的代理胶囊；移除 `new-session.composer.after`，保留 `AddComposerPill`（会话页 + 新会话页）与 `home.main`（Home 视图）。`verify.ps1 -Deep` 改为检查 `home.main` 槽位且不再使用 `new-session.composer.after`，README 同步说明。
+- `session-overview` 在 2.6.7 上实测仍能打开任务全览面板，但 2.6.3+ 顶部标签栏把原生 Home（`sessions-stack`）插在搜索之前，插件的固定 `left: 52` 覆盖层实际盖住原生 Home 按钮而非搜索按钮，搜索图标仍可见；更新 README 说明该版本分配仍为可选安装、推荐不安装。
+- 更新根 `README.md`、`enter-newline` / `net-proxy` / `session-overview` / `lsp` / `session-directory` / `msys-shell` README、`docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`，补充 2.6.7 实测记录与原生快捷键迁移说明。
+
+## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级；已由 2.6.7 复核）
 
 - 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，标注尚未在本机升级实测。
 - `enter-newline/README.md` 注明 2.6.5+ 原生快捷键可替代本插件，升级后优先用原生绑定并禁用/卸载插件。

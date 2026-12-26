@@ -34,7 +34,8 @@ if (Test-Path -LiteralPath $entry) {
     $code = Read-Utf8Text $entry
     Add-Check 'defines a window half' ($code -match 'defineWindow') ''
     Add-Check 'adds composer pill' ($code -match 'AddComposerPill') ''
-    Add-Check 'adds new-session slot' ($code -match 'AddSlot' -and $code -match 'new-session\.composer\.after') ''
+    Add-Check 'adds home view slot' ($code -match 'AddSlot' -and $code -match 'home\.main') ''
+    Add-Check 'does not duplicate draft composer pill' (-not ($code -match 'at:\s*"new-session\.composer\.after"')) ''
     Add-Check 'calls net-proxy RPC' ($code -match 'RpcAsync\("net-proxy"') ''
     Add-Check 'adds proxy slash command' ($code -match 'slash:\s*\{\s*name:\s*"proxy"') ''
 }

@@ -38,6 +38,7 @@ if (Test-Path -LiteralPath $entry) {
         $installCode = Read-Utf8Text $installPath
         Add-Check 'installer output advertises only native submit keys' (-not ($installCode -match 'Ctrl\+Enter\s+send')) ''
         Add-Check 'installer output documents native Desktop 2.6.1/2.6.3 keys' ($installCode -match 'Desktop 2\.6\.1 / 2\.6\.3' -and $installCode -match 'native alternate submit' -and $installCode -match 'native queue-first') ''
+        Add-Check 'installer output points 2.6.5+ to native prompt.newline' ($installCode -match 'Desktop 2\.6\.5\+' -and $installCode -match 'prompt\.newline') ''
     }
     if ($Deep) {
         Add-Check 'guards composer active' ($code -match 'Active\(\)') ''

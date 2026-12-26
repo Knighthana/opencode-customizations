@@ -21,11 +21,12 @@
 - 文档应说明在 Desktop 2.6.1 / 2.6.3 上无法让 `Alt+Enter` 插话引导，也无法为插话 / 排队 / 跟随系统设置发送注册独立自定义键位，需等待上游提供受支持的提交 API。
 - `enter-newline/install.ps1` 的提示文字应反映 2.4.0 只提供可改键的「插入换行」，其余提交键遵循 Desktop 2.6.1 / 2.6.3 原生规则，不宣传已移除的 `Ctrl+Enter` 发送或插话 / 排队命令。
 - 空闲时按任何原生提交键都应执行普通发送。
-- 文档应说明 Desktop 2.6.5+ 在 `Settings > Shortcuts > Prompt` 原生开放 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作，升级后优先使用原生绑定并禁用或卸载 `enter-newline`，避免重复绑定。
+- 文档应说明 Desktop 2.6.5+ 在 `Settings > Shortcuts > Prompt` 原生开放 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作，并说明 2.6.5+（已实测 2.6.7）原生 prompt 快捷键先于插件命令分发，升级后需要卸载或禁用 `enter-newline`、把 `prompt.newline` 设为 `Enter` 并在冲突提示中选择 Replace（`prompt.submit` 变为 `none`），而不是把 `prompt.submit` 改到与 `prompt.submit.alternate` 冲突的 `Mod+Enter`。
+- `enter-newline/install.ps1` 的提示文字应在 2.6.1 / 2.6.3 说明之外注明 2.6.5+ 改用原生 `prompt.newline` 并禁用或卸载本插件。
 
 ## 代理开关
 
-- `net-proxy` 应在会话输入框上方与新会话页显示当前代理模式胶囊。
+- `net-proxy` 应在会话输入框上方与新会话页（草稿 composer）各显示一个当前代理模式胶囊，并在原生 Home 视图会话列表上方显示同一个开关，且不得通过 `new-session.composer.after` 在新会话页渲染第二个重复胶囊。
 - 代理胶囊应提供走代理、直连、不干预（auto）三个选项并显示上游地址。
 - 服务端插件应管理 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 及小写变量，并保留原始环境用于卸载恢复。
 - 切换为 proxy 前应探测上游 TCP 可达性，不可达时按直连运行并显示中断状态。
@@ -42,7 +43,7 @@
 
 - `session-overview` 应在 OpenCode Desktop 2.6.1 上作为默认推荐插件安装并启用。
 - 在 OpenCode Desktop 2.6.3 及以后，文档应将 `session-overview` 标注为可选安装、推荐不安装，并说明已安装用户可通过 `Settings > Extensions > Plugins` 禁用或卸载。
-- `session-overview` 应在 Sidebar 布局的标题栏左侧提供独立的任务全览图标，并在顶部标签页布局替换搜索图标位置。
+- `session-overview` 应在 Sidebar 布局的标题栏左侧提供独立的任务全览图标，并在顶部标签页布局用任务全览图标覆盖原生入口位置（2.6.1 是搜索图标位置；2.6.3+ 由于原生 Home 按钮插在搜索之前，覆盖的是同一 `sessions-stack` 图标的 Home 按钮位置，搜索图标仍可见）。
 - 任务全览图标应使用 `sessions-stack` 图标、匹配标题栏背景色并与其他顶栏图标保持水平与垂直居中对齐。
 - 任务全览图标按钮应沿用客户端控件默认的箭头鼠标指针，不设置自定义指针样式。
 - 在顶部标签页布局下，点击任务全览图标应打开任务全览面板，且面板顶部提供会话搜索以保留搜索能力。
@@ -112,4 +113,4 @@
 - 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。
 - `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。
-- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 1.22 对同 major 旧 minor 插件的兼容规则、2.6.4+ 持久终端 `configuredShell` 与 2.6.6 按服务器隔离 GUI 插件的预备影响，并明确标注本机尚未升级实测。
+- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 兼容规则、2.6.4+ 持久终端 `configuredShell`、2.6.6 按服务器隔离 GUI 插件，以及 2.6.7（contract 1.23）在本机实测的兼容结果、`enter-newline` 退役迁移、`net-proxy` 2.1.0 去除重复新会话胶囊、`session-overview` 顶部图标覆盖位置和其余插件无需修改的结论。

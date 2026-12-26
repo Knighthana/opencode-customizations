@@ -199,8 +199,9 @@ module.exports = plugin.defineWindow((ctx) => {
     },
   })
 
-  // The new-session screen has no session composer yet. Place the same switch
-  // in the shell's new-session composer slot.
+  // Desktop 2.6.7 also renders AddComposerPill above the draft (new-session)
+  // composer. Only the Home view needs a slot; adding new-session.composer.after
+  // as well shows a second, duplicate proxy pill on the new-session page.
   const renderHomePill = () =>
     ui.row({ key: "proxy-home-row", gap: 6, align: "center" }, [
       ui.pill({
@@ -219,13 +220,6 @@ module.exports = plugin.defineWindow((ctx) => {
   homeSlot = ctx.AddSlot({
     id: "proxy-home",
     at: "home.main",
-    order: 1000,
-    render: renderHomePill,
-  })
-
-  ctx.AddSlot({
-    id: "proxy-new-session",
-    at: "new-session.composer.after",
     order: 1000,
     render: renderHomePill,
   })

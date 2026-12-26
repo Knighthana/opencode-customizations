@@ -1,6 +1,6 @@
 # OpenCode Desktop internals（调查笔记）
 
-这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
+这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.4–2.6.6（预备）/ 2.6.7**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.7）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
 
 ## 安装位置（Windows，Electron 2.5.1 及以前）
 
@@ -320,16 +320,29 @@ $env:BUN_BE_BUN = "1"
 - 原生提交规则（`session/inbox/send.rs`）：`SubmitMode::Default` 按 `followUpBehavior`（`Steer` / `Queue`）；`SubmitMode::Alternate`（`Mod+Enter`）使用相反投递；`SubmitMode::QueueFirst`（`Alt+Enter`）运行中始终优先加入队列，与系统设置无关；`SubmitMode::InPlace` 不滚动时间线。
 - 因此 `enter-newline` 2.3.0 的 `runDelivery()` 调用 `Commands.Run("prompt.submit*")` 在 2.6.1 / 2.6.3 上失败，按键落回原生处理；2.4.0 只保留 `newline` 命令（`Composer.InsertText("\n")`），其余投递由用户按原生规则配置“后续消息行为”。2026-12-18 上游 `dev` 的 contract 1.22（PR #72499）把 `Commands.Run` 允许列表扩大到部分 UI / `server-write` 命令，但仍未包含 `prompt.submit*`，`Composer` 也仅增加 `Submitted` 信号等观察接口，仍无提交方法。
 
-## OpenCode Desktop 2.6.4–2.6.6（预备调查，2026-12-21）
+## OpenCode Desktop 2.6.4–2.6.6（预备调查，2026-12-21；已在 2.6.7 复核）
 
-- 本机仍为 2.6.1；以下按上游 release notes 与 tag 源码摘录，尚未在新版本实测。
+- 记录时本机仍为 2.6.1；以下按上游 release notes 与 tag 源码摘录。2026-12-26 本机直接升到 2.6.7，实测见下一节。
 - 2.6.4 / 2.6.5 / 2.6.6 的 Psychoscript contract 均为 1.22；`contract.json` 的 versioning 规则写明同 major 的旧 minor 插件原样运行，新 minor 只做增量，未知可选 props 会告警并回退默认值。现有六个插件 manifest 的 `contract = "1.21"` 在 2.6.4+ 的兼容性预期成立，升级后仍以实际日志和 `verify -Deep` 为准。
 - 2.6.5 `packages/desktop/crates/opencode-ui/src/keymap/mod.rs` 把 `Submit`、`Newline`、`SubmitAlternate`、`SubmitFirst`、`SubmitInPlace` 加入 `PROMPT: [SubmitFirst, SubmitInPlace, SubmitAlternate, Submit, Newline]`，用 `scoped(...)` 注册在 `Prompt` 分组，默认键位与 2.6.1 相同并新增 `Newline`（`prompt.newline`，默认 `shift+enter`，macOS 另含 `alt+shift+enter`）。`Settings > Shortcuts > Prompt` 可录制改键；因此 `enter-newline` 在 2.6.5+ 可以退役，优先用原生 `prompt.newline`。
 - 2.6.4 起 `persistent-pty.ts` 的 `configuredShell` 仍在（2.6.3 首次加入），用于解析位置配置的 `shell`。
 - 2.6.6 的 GUI 插件发现改为按 server 作用域（Web / 远程 Desktop），`GET /api/plugin/gui?include=files` 返回 bundle 文件；本机 host server 的插件仍保留。
 - 升级到 2.6.4+ 后第一步仍按 `docs/compatibility.md` 的升级流程跑六个 `verify.ps1 -Deep` 和测试，再验证实际界面。
 
+## OpenCode Desktop 2.6.7（Rune）调查笔记
+
+- 安装目录与 2.6.1 / 2.6.3 相同：`%LOCALAPPDATA%\Programs\ai.opencode.desktop` 根目录下 `opencode-desktop.exe` / `opencode-desktop.dll` / `opencode-cli.exe` / `opencode-cli.version`（2.6.7）。用户数据仍在 `%APPDATA%\rune-opencode.stable\opencode.sqlite`；`plugin_trust` 保存四个窗口插件的 sha256，`plugin` 表仍为空（未手动改过启用开关）。
+- contract：`packages/desktop/crates/opencode-plugin-spec/contract.json` 从 1.22 升到 1.23，只增加 `AudioPosition` 类型和 `Video` / `Audio` 服务成员；已有 `contract = "1.21"` 的 `plugin.toml` 继续加载。manifest 字段、`AddCommand` / `AddComposerPill` / `AddSlot` / `AddDialog` / `AddPopover` / `Sessions` / `Server.RpcAsync` / `Server.RequestAsync` 均未变。
+- 输入框按键分发（`shell/view/composer/keys.rs` 的 `composer_on_key_inner`）：先处理 overlay / picker / dock / suggest / add / global，再调用 `dispatch_prompt_key` 匹配 `Bind::PROMPT` 的五个原生 prompt 快捷键（顺序 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`），最后才走 `shortcuts::dispatch_shortcut`（包含插件命令）。因此 2.6.5+ 原生 `prompt.submit` 默认的 `Enter` 会先于插件的 `Enter` 命令命中——`enter-newline` 2.4.0 在 2.6.7 上无法再拦截 `Enter`，必须改用原生 `prompt.newline = "enter"` 并让 `prompt.submit` 解除绑定（`"none"`）。原 `docs` 中“`prompt.submit` 改到 `Mod+Enter`”不可行：它和 `prompt.submit.alternate` 默认的 `Mod+Enter` 冲突，而且 `SubmitAlternate` 在 `PROMPT` 顺序中先于 `Submit`。
+- `Settings > Shortcuts` 的键位冲突检测（`features/settings/src/pages/shortcuts/conflicts.rs`）：录制一个已被占用的按键会返回 `Replaceable` 列表，确认 Replace 后把冲突命令中冲突的按键删掉；若剩余为空则写 `"none"`。实测把原生 `Insert newline` 录成 `Enter` 并 Replace 后，`settings.v3.keybinds` 变为 `{"enter-newline.newline":"none","prompt.newline":"enter","prompt.submit":"none"}`。`overrides.rs` 每个覆盖按 id 存 `KeyBindings::parse_alternatives` 结果；prompt 类命令只接受带修饰键、`Enter` 或功能键的首 chord。
+- 顶部标签栏（`shell/view/titlebar.rs`）：左侧顺序是菜单按钮、原生 Home（`SESSIONS_STACK` / `sessions-stack`，`Bind::Home`，Windows `Alt+Home`）、会话搜索（`search_button`）、自动化（`automations_button`），之后是标签条和 `+` 新会话按钮。2.6.1 时没有原生 Home，搜索按钮在第二位，所以 `session-overview` 旧的 `window.overlay` `pin: { left: 52, top: 8 }` 盖住的是搜索按钮；2.6.3+（含 2.6.7）它在同一坐标盖住的是原生 Home 按钮（两者都是 `sessions-stack` 图标），搜索和自动化图标仍可见。`Alt+Home` 也与原生 `Bind::Home` 冲突。因此 2.6.3+ 继续将 `session-overview` 标为可选、推荐不安装。
+- 新会话（草稿）页：`plugin_host/ui/slots/pills.rs` 有 `draft_pill_views`，2.6.7 的新会话草稿 composer 会渲染 `AddComposerPill`（在输入框上方）；同时 `new-session.composer.after` 槽位仍会在草稿 composer 下方渲染。`net-proxy` 2.0.0 同时注册两者，实测新会话页出现两个「代理: 自动」胶囊；2.1.0 移除 `new-session.composer.after`，只保留 `AddComposerPill`（会话页 + 新会话页）和 `home.main`（Home 视图会话列表上方）。`net-proxy` 的 `AddComposerPill` / `Popover` / `Server.RpcAsync` 在 2.6.7 上工作正常，切换直连会立即写入 `net-proxy.json`。
+- 插件运行时在 2.6.7 做了大量性能拆分：`plugin_host` 的 `scopes.rs`、`overlays.rs`、`slots/pills.rs` 拆分并加入缓存，`runtime/` 增加预编译/延迟加载，`bridge/commands/key.rs` 用缓存解析默认按键和 `psbc_web` 占位命令。对现有插件常见插槽和 API 没有破坏性改动。
+- 安全加固（PR #73809 / #73856 / #73886 / #73901）：远程来源 GUI 插件按 `half.server` 限定 `Sessions` / `Tabs` / `Servers` / `Workspace` / `System` / `Notifications` / `App.Route` / `Server.OnEvent`；`Contracts.Use/Provide` 对 `opencode` 与内置插件命名空间要求内置 tier；`Server.RequestAsync` / `RpcAsync` 路径必须以单个 `/` 开头且不能含 `\` 或控制字符；`Console.Lines` / `Clear` / `Eval` 只对特权窗口半开放（`Console.Log/Warn/Error` 仍可用）；`System.OpenPath` 拒绝远程插件并要求 `workspace-write`。本仓库 6 个插件都是本地插件，不使用 `Console` / `Contracts`，请求路径是单个 `/api/...`，不受影响。
+- 其他 2.6.7 变化：移除 `env_secrets` / `idle_compaction` / `wait` 实验、composer media pill；2.6.5 的原生 prompt 快捷键进入 `Settings > Shortcuts > 提示`（中文界面显示英文 `Insert newline` / `Prompt` / `Send prompt` / `Shell` 等系统词条与中文 `排到最前` / `发送时不滚动到底部` / `以另一种方式发送（引导或排队）`）。2.6.7 的 `session.header` 槽位与 `/api/session/:id/move` 仍工作，`session-directory` 的按钮会打开标题为「选择另一个目录以继续此会话」的原生选择器。
+- 服务端插件：`opencode-cli.exe plugin list` 列出 `opencode-lsp` / `msys-shell` / `net-proxy` 等；`lsp` 工具在 agent 会话中可见（Code Mode 下为 `tools.lsp.*`），`lsp.servers` 正常列出内置语言服务器；`msys-shell` 的 shell hook 正常，agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc。2.6.7 中 `persistentPty` 的 `configuredShell` 未另做 GUI 终端实测，沿用 2.6.3+ 的行为说明。
+
 ## 注意
 
-- 这些是 2.3.0–2.6.6 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
+- 这些是 2.3.0–2.6.7 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
 - 不要把个人机器的绝对路径、token、日志内容提交到本仓库。

@@ -92,6 +92,6 @@ powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ## 限制
 
 - 仅面向 Windows + MSYS2。插件接口在 Desktop 升级后若发生变化，可能需要更新插件；`verify.ps1` 会检查插件加载状态。即使插件失效，bash 仍可通过已写入的配置和服务环境运行。
-- agent shell 遵循全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。Desktop 2.6.3+ 的内置持久终端也遵循同一配置；2.6.1 的持久终端仍使用上游默认回退，不读取配置的 `shell`。
+- agent shell 遵循全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。Desktop 2.6.3+ 的内置持久终端也遵循同一配置；2.6.1 的持久终端仍使用上游默认回退，不读取配置的 `shell`。已在 OpenCode Desktop 2.6.7 上复核插件加载、`verify.ps1 -Deep` 与 agent shell（MSYS2 bash 5.3.20 / UCRT64 / gcc）；内置持久终端未在 2.6.7 上单独做界面实测。
 - agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；2.6.3+ 内置交互式终端的 PATH 和提示符由 MSYS2 自己的 profile 初始化。
 - 修改仓库位置后需要重新运行 `install.ps1`，因为配置里记录的是绝对路径；`verify.ps1` 会指出失效路径。
