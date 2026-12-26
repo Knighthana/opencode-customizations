@@ -7,6 +7,11 @@
 `prompt.submit*` 命令，也没有“按指定投递方式提交草稿”的接口，所以插话、加入队列和
 跟随系统设置发送改由 Desktop 原生按键处理；配置方法见下一节。
 
+> **Desktop 2.6.5+（含 2.6.7）想同时保留 `Enter` 和 `Shift+Enter` 换行时：** 继续启用本插件，
+> 在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 的绑定并保留原生 `prompt.newline`
+> 默认 `Shift+Enter`；插件负责 `Enter`，原生负责 `Shift+Enter`。只想要 `Enter` 换行时也可改用
+> 原生 `prompt.newline = Enter` 并卸载本插件，但原生 `Shift+Enter` 会一同被替换。详见下文。
+
 ## Desktop 2.6.1 / 2.6.3 上怎么配
 
 先了解 Desktop 2.6.1 与 2.6.3 的原生提交规则（`Settings > General > 后续消息行为`，下文简称
@@ -32,34 +37,69 @@
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
-## Desktop 2.6.5+ / 2.6.7：改用原生快捷键（已在 2.6.7 实测）
+## Desktop 2.6.5+（含 2.6.7，已实测）
 
-Desktop 2.6.5 在 `Settings > Shortcuts > Prompt`（中文界面「快捷键 > 提示」）原生开放了
+上游 2.6.5 在 `Settings > Shortcuts > Prompt`（中文界面「快捷键 > 提示」）原生开放了
 `prompt.submit`（Send prompt）、`prompt.newline`（Insert newline）、
 `prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。
-Desktop 2.6.7 在输入框里先分发这组原生 prompt 快捷键，再分发插件命令；因此本插件在
-2.6.1 / 2.6.3 上用来拦截 `Enter` 的「插入换行」命令在 2.6.7 上不再生效：`Enter` 会直接
-发送消息。升级到 2.6.5+ 后请改用原生绑定并卸载或禁用本插件。
+Desktop 2.6.5+ 的 composer 会先分发原生 Prompt 动作，再分发插件快捷键（2.6.7 源码顺序为
+`prompt.submit.first` → `prompt.submit.inPlace` → `prompt.submit.alternate` →
+`prompt.submit` → `prompt.newline`），因此原生默认的 `prompt.submit`（`Enter`）会抢在插件的
+`Enter` 绑定之前执行。2.6.7 上实测：不解除 `prompt.submit` 时按 `Enter` 会直接发送消息，
+不触发本插件。
 
-已在 Desktop 2.6.7 上实测的配置：
+### 推荐：插件负责 `Enter`，原生负责 `Shift+Enter`（同时保留两种换行键）
 
-1. 在 `Settings > Extensions > Plugins` 关闭 `Enter Newline`，或运行
-   `install.ps1 -Uninstall` 从 `opencode.json` 移除本插件；
-2. 打开 `Settings > Shortcuts > 提示`，找到原生 **Insert newline**（`prompt.newline`，
-   默认 `Shift+Enter`），录制 `Enter`；
-3. 出现冲突提示（`Send prompt` 和插件的 `插入换行` 都占用 `Enter`）时选择 **Replace**。
-   结果：`settings.v3.keybinds` 为 `{"prompt.newline":"enter","prompt.submit":"none"}`
-   （插件卸载前还会残留一个 `"enter-newline.newline":"none"`；卸载后在快捷键页点「重置为默认值」再重新录制一次 `Insert newline = Enter` / Replace，即可得到干净的 `{"prompt.newline":"enter","prompt.submit":"none"}`）；
-4. 保留原生默认的另外三个提交键：`Ctrl+Enter` = `prompt.submit.alternate`（与“后续消息
-   行为”相反）、`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队）、
-   `Alt+Shift+Enter` = `prompt.submit.inPlace`（按默认投递，不滚动时间线）。
+以 `后续消息行为 = 加入队列（Queue）` 为例，在 `Settings > Shortcuts > Prompt` 中：
 
-不要把 `prompt.submit` 改到 `Mod+Enter`：默认的 `prompt.submit.alternate` 已经占用
-`Mod+Enter` / `Mod+Shift+Enter`，且源码分发顺序是 `SubmitFirst`、`SubmitInPlace`、
-`SubmitAlternate`、`Submit`、`Newline`，所以 `Mod+Enter` 仍会命中 `alternate`。让
-`prompt.submit` 保持未绑定（替换冲突后自动变成 `none`）即可保留原来的
-`Ctrl+Enter` 反向投递 / `Alt+Enter` 排队行为。也可以在 `插件 > 提示` 搜索
-`newline` / `换行` 查看原生 **Insert newline** 与插件「插入换行」两条命令。
+1. 解除 `prompt.submit` 的 `Enter` 绑定（或设为 `none`）；**不要**设为 `Mod+Enter` /
+   `Mod+Shift+Enter`：`prompt.submit.alternate` 默认同时占用 `Mod+Enter` /
+   `Mod+Shift+Enter` 并先分发，`Mod+Enter` 会抢占反向投递。
+2. 保留 `prompt.newline` 默认 `Shift+Enter`（不要把它录成 `Enter`）。
+3. 保留 `prompt.submit.alternate` 默认 `Ctrl/Cmd+Enter`（与“后续消息行为”相反，Queue 时
+   运行中即插话引导）和 `prompt.submit.inPlace` 默认 `Alt+Shift+Enter`（Windows/Linux，
+   原地默认投递）。
+4. 保持 `enter-newline` 启用。它的「插入换行」默认绑定 `Enter`，在 `prompt.submit` 未绑定
+   `Enter` 后不会再被原生抢占。
+5. `Alt+Enter` 的原生默认 `prompt.submit.first`（“排到最前”）会插到队列**最前**，不是队尾
+   （`SubmitMode::QueueFirst`，经 `first_queued` / `enqueue_prompt_first` 插队首）。若希望
+   `Alt+Enter` 按队列尾部追加：保持 `后续消息行为 = Queue`，解除 `prompt.submit.first` 的
+   绑定，再把 `prompt.submit` 录成 `Alt+Enter`；这样 `Alt+Enter` 走默认投递，运行中追加
+   队尾（若改成“引导”会随之变成插话引导，2.6.7 没有无条件的始终 Queue 且队尾的原生
+   动作）。若接受 `Alt+Enter` 插队首，保留 `prompt.submit.first` 默认 `Alt+Enter`、
+   `prompt.submit` 未绑定即可。
+
+本方案最终 `settings.v3.keybinds` 只需 `{"prompt.submit":"none"}`（若之前改过
+`prompt.submit.alternate`，在界面点该行右侧恢复图标或重置快捷键后重新解绑
+`prompt.submit`；其余保持默认）。2026-12-26 本机按此方案实测：`Enter` 和 `Shift+Enter`
+都插入换行，`Ctrl+Enter` 正常发送。
+
+> **为什么不能只录 `Enter` 到 `prompt.newline` 来同时保留两个键：** Settings > Shortcuts
+> 里录制新键会替换该动作的整个绑定，不是追加并列键；行右侧的 `+` 是给当前绑定追加下一段
+> 形成多段按键序列，不是第二个并列快捷键。把 `prompt.newline` 录为 `Enter` 会让原来的
+> `Shift+Enter` 一并消失。
+
+### 原生-only 备选（只保留 `Enter` 换行，失去 `Shift+Enter`）
+
+只想要 `Enter` 换行、不需要 `Shift+Enter` 时：
+
+1. 运行 `install.ps1 -Uninstall` 从 `opencode.json` 移除本插件（或在
+   `Settings > Extensions > Plugins` 关闭 `Enter Newline`）；
+2. 在 `Settings > Shortcuts > 提示` 把原生 **Insert newline**（默认 `Shift+Enter`）录制为
+   `Enter`；出现冲突提示（`Send prompt` 和插件「插入换行」都占用 `Enter`）时选择
+   **Replace**。结果：`settings.v3.keybinds` 为
+   `{"prompt.newline":"enter","prompt.submit":"none"}`；
+3. 插件卸载前还会残留一个 `"enter-newline.newline":"none"`；卸载后在快捷键页点「重置为
+   默认值」再重新录制一次 `Insert newline = Enter` / Replace，即可得到干净的
+   `{"prompt.newline":"enter","prompt.submit":"none"}`；
+4. 保留默认 `Ctrl+Enter`（另一种方式发送，引导/排队）、`Alt+Shift+Enter`（发送时不滚动
+   到底部）。`Alt+Enter` 的 `prompt.submit.first` 见上文“排到最前 / 队尾”说明。
+
+本机 2026-12-26 也实测过该 native-only 方案：`Enter` 换行、`Ctrl+Enter` 发送并保留换行，
+但 `Shift+Enter` 因绑定被替换而失效。不要把 `prompt.submit` 改到 `Mod+Enter`：默认的
+`prompt.submit.alternate` 已经占用 `Mod+Enter` / `Mod+Shift+Enter`，且源码分发顺序是
+`SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`，所以 `Mod+Enter`
+仍会命中 `alternate`。
 
 2.6.1 / 2.6.3 没有这组可改键动作，也没有原生 `prompt.newline` 抢占按键，仍按上一节安装
 并使用本插件。
@@ -91,8 +131,9 @@ Desktop 2.6.7 在输入框里先分发这组原生 prompt 快捷键，再分发�
 
 - OpenCode Desktop 2.6.1+（Rune / Psychoscript 插件运行时，`plugin.toml` + `init.js`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
-- **Desktop 2.6.5+ 请优先使用原生 `prompt.newline`，不要安装本插件**；仅在 2.6.1 / 2.6.3
-  上安装并按上面的配置表调整“后续消息行为”。
+- **Desktop 2.6.5+（含 2.6.7）推荐保持本插件启用负责 `Enter`**，同时解除 `prompt.submit`
+  绑定、保留原生 `prompt.newline` 默认 `Shift+Enter`；只想要 `Enter` 换行时可改用原生-only
+  并卸载本插件（见上文）。2.6.1 / 2.6.3 按上面的配置表调整“后续消息行为”。
 
 在仓库根目录执行：
 
@@ -148,10 +189,13 @@ powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 - 当前代码在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上通过 `verify.ps1 -Deep`；2.6.1
   的提交键位与 `Commands.Run` 权限限制已对照上游 `v2.6.1` 源码复核。完整按键行为仍需
   在界面中确认。等上游提供提交 API 后可以恢复四个可改键功能。
-- Desktop 2.6.5+（已实测 2.6.7）的原生 prompt 快捷键先于插件命令分发，本插件无法再拦截
-  `Enter`；因此 2.6.5+ 应卸载/禁用本插件，改用原生 `prompt.newline`（见上文）。
-- 卸载后 `verify.ps1 -Deep` 的 `config points at this plugin` 会按预期失败（与 `msys-shell`
-  未安装时相同），表示配置已不再加载本插件。
+- Desktop 2.6.5+（已实测 2.6.7）的原生 prompt 快捷键先于插件命令分发：默认 `prompt.submit`
+  占用 `Enter` 时本插件无法拦截 `Enter`，必须解除 `prompt.submit` 绑定本插件才能接管
+  `Enter`；同时 Settings 录制新键会替换整个绑定，把 `prompt.newline` 录成 `Enter` 会使
+  `Shift+Enter` 失效（详见上文两种方案）。
+- 原生-only 方案卸载本插件后 `verify.ps1 -Deep` 的 `config points at this plugin` 会按
+  预期失败（与 `msys-shell` 未安装时相同），表示配置已不再加载本插件；混合方案保持安装
+  时自检正常。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)，
 版本变化见 [`docs/compatibility.md`](../../../../docs/compatibility.md)。

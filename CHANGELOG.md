@@ -1,13 +1,31 @@
 # Changelog
 
-## Desktop 2.6.7 — 2026-12-26
+## Desktop 2.6.7 — 2026-12-26（合并远端 2.6.7 修正）
 
 - 在 OpenCode Desktop 2.6.7（CLI 2.6.7，Windows）上完成从 2.6.1 的直接升级复核：contract 升到 1.23（只增加 Audio/Video 相关成员，1.21 manifest 无需修改），4 个窗口插件仍显示 On，服务端 6 个插件加载；`opencode-lsp` 的 `lsp.servers` 等工具可用、`lsp` tests 5 通过 / 1 跳过，`msys-shell` tests 29 通过且 agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc，`session-directory` 原生目录选择器可用，`session-overview` 任务全览对话框可用。
 - 2.6.7 加固远程/第三方 GUI 插件（远程来源作用域、内置 `Contracts` 与 `Console.Lines/Clear/Eval` 特权限制、`Server.*` 路径校验）以及大量运行时性能拆分；本仓库插件都是本地插件，不使用 `Console` / `Contracts`，不受影响。详见 `docs/compatibility.md`、`docs/desktop-internals.md`。
-- `enter-newline` 在 2.6.7 上退役：实测原生 prompt 快捷键先于插件命令分发，插件的 `Enter` 不再拦截按键而是直接发送消息。文档改为指导 2.6.5+ 使用原生 `prompt.newline`（设为 `Enter`，冲突时 Replace 使 `prompt.submit` 变为 `none`；不要把 `prompt.submit` 改到会与 `prompt.submit.alternate` 冲突的 `Mod+Enter`），并卸载/禁用插件（卸载后重置一次快捷键再重录可清掉残留的 `enter-newline.newline: none`）；`install.ps1` 输出和 `verify.ps1 -Deep` 同步更新。2.6.1 / 2.6.3 仍按原方式使用本插件。
+- **`enter-newline` 与 2.6.7 原生 Prompt 键位（合并两轮复核结论）**：2.6.7 先分发原生 Prompt 动作，再分发插件命令，默认 `prompt.submit`（`Enter`）会抢占插件的 `Enter`。同时，Settings 录制新键会替换该动作的整个绑定（`+` 仅追加多段序列，不能录并列快捷键），把 `prompt.newline` 录成 `Enter` 会让默认 `Shift+Enter` 失效。
+  - **推荐（同时保留 `Enter` 与 `Shift+Enter`）**：保持 `enter-newline` 启用负责 `Enter`，在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 绑定并保留 `prompt.newline` 默认 `Shift+Enter`、`prompt.submit.alternate` 默认 `Ctrl/Cmd+Enter`。本机（2026-12-26 复核）按此方案重新安装并启用 `enter-newline`，最终 `settings.v3.keybinds = {"prompt.submit":"none"}`，实测 `Enter` 与 `Shift+Enter` 都插入换行、`Ctrl+Enter` 正常发送。
+  - **原生-only 备选**：只想要 `Enter` 换行、不需要 `Shift+Enter` 时，可卸载/禁用插件，把 `prompt.newline` 录为 `Enter`，冲突时 Replace（`prompt.submit` 变为 `none`，插件残留的 `enter-newline.newline: none` 可在卸载后重置再重录清除）；本机 2026-12-26 也实测过该方案（`{"prompt.newline":"enter","prompt.submit":"none"}`），`Enter` 换行、`Ctrl+Enter` 发送正常，但 `Shift+Enter` 失效。不要把 `prompt.submit` 改到 `Mod+Enter`（与 `prompt.submit.alternate` 冲突且 `alternate` 先命中）。
+  - `Alt+Enter` 的原生 `prompt.submit.first` 是插到队列**最前**（`QueueFirst` / `first_queued`），不是队尾；若要队尾追加，在 `后续消息行为 = Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`（随设置生效，不是无条件始终 Queue）。
 - `net-proxy` 2.1.0：2.6.7 的新会话页草稿 composer 也会渲染 `AddComposerPill`，与插件原有的 `new-session.composer.after` 槽位叠加出两个重复的代理胶囊；移除 `new-session.composer.after`，保留 `AddComposerPill`（会话页 + 新会话页）与 `home.main`（Home 视图）。`verify.ps1 -Deep` 改为检查 `home.main` 槽位且不再使用 `new-session.composer.after`，README 同步说明。
 - `session-overview` 在 2.6.7 上实测仍能打开任务全览面板，但 2.6.3+ 顶部标签栏把原生 Home（`sessions-stack`）插在搜索之前，插件的固定 `left: 52` 覆盖层实际盖住原生 Home 按钮而非搜索按钮，搜索图标仍可见；更新 README 说明该版本分配仍为可选安装、推荐不安装。
-- 更新根 `README.md`、`enter-newline` / `net-proxy` / `session-overview` / `lsp` / `session-directory` / `msys-shell` README、`docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`，补充 2.6.7 实测记录与原生快捷键迁移说明。
+- 合并远端 `92f35f2`（`temporary commit`）时解决 6 个文档冲突，采纳其 2026-12-25 的 `Shift+Enter` 单绑定修正与 `prompt.submit.first` 语义补充，并保留本轮 `net-proxy` 2.1.0、`session-overview` 说明、2.6.7 加固调查与原生-only 实测记录；`enter-newline/install.ps1` 合并后的两段 2.6.5+ 提示统一为一套完整方案。
+- 更新根 `README.md`、`enter-newline` / `net-proxy` / `session-overview` / `lsp` / `session-directory` / `msys-shell` README、`docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`。
+
+## Desktop 2.6.7 — 2026-12-25（换行键修正）
+
+- 复查发现 Desktop Settings 录制 `prompt.newline = Enter` 会替换其默认 `Shift+Enter`（录制保存单个按键序列，`+` 只是追加多段序列，不能录并列快捷键），因此仅用原生 `prompt.newline = Enter` 会使 `Shift+Enter` 换行失效。
+- 2.6.7 当前推荐：保持 `enter-newline` 启用负责 `Enter`，`Settings > Shortcuts > Prompt` 里 `prompt.submit` 解除绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`；同时把 `prompt.submit.alternate` 恢复默认 `Ctrl+Enter`。本机已重新安装 `enter-newline` 回到全局配置；用户需在界面修正键位。
+- `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md` 补充 `prompt.submit.first`（Alt+Enter）源码语义：它是 `SubmitMode::QueueFirst`，始终 Queue 但经 `first_queued` / `enqueue_prompt_first` 插到队列最前，不是队尾；要队尾追加可在 `后续消息行为=Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`（随设置生效，不是无条件）。
+- 从根 README、`enter-newline/README.md`、`install.ps1` 提示、`docs/compatibility.md`、`docs/desktop-internals.md` 与 `docs/requirements.md` 修正上一版“2.6.5+ 一律卸载插件”的说明，区分同时保留 `Enter`/`Shift+Enter`（插件+原生混合）与原生-only（仅 `Enter`，失去 `Shift+Enter`）两种方案。
+
+## Desktop 2.6.7 — 2026-12-24
+
+- 本机从 Desktop 2.6.3 升级到 2.6.7；复核发现 `enter-newline` 虽能加载，但 `Enter` 绑定会被 2.6.5+ 原生 Prompt 快捷键（默认 `prompt.submit` = `Enter`）先手抢占，实际无法插入换行。已从全局 `opencode.json` 卸载 `enter-newline`，保留 `net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`，并保持 `session-overview` 禁用。
+- `net-proxy` 胶囊、`session-directory` 标题栏按钮及 `opencode-lsp` 的 `lsp_*` 工具在 2.6.7 上正常；`net-proxy`、`opencode-lsp`、`session-directory`、`session-overview`、`msys-shell` 的 `verify.ps1 -Deep` 全部通过；contract 1.23 对既有 1.21 manifest 保持兼容。
+- 更新 `enter-newline` / 根 README 的 2.6.5+ 说明：改用原生 `Settings > Shortcuts > Prompt`，先把 `prompt.newline` 设为 `Enter` 并解除 `prompt.submit` 的 `Enter`（不要占用已被 `prompt.submit.alternate` 使用的 `Mod+Enter` / `Mod+Shift+Enter`），再保留 `prompt.submit.alternate` / `prompt.submit.first` / `prompt.submit.inPlace` 作为插话引导、排队等原生绑定。
+- 更新 `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`，记录 2.6.7 实测结果、契约 1.23 与原生 Prompt 键位先于插件命令分发的源码依据，以及 2.6.7 相关验证记录。
 
 ## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级；已由 2.6.7 复核）
 

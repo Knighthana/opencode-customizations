@@ -21,8 +21,11 @@
 - 文档应说明在 Desktop 2.6.1 / 2.6.3 上无法让 `Alt+Enter` 插话引导，也无法为插话 / 排队 / 跟随系统设置发送注册独立自定义键位，需等待上游提供受支持的提交 API。
 - `enter-newline/install.ps1` 的提示文字应反映 2.4.0 只提供可改键的「插入换行」，其余提交键遵循 Desktop 2.6.1 / 2.6.3 原生规则，不宣传已移除的 `Ctrl+Enter` 发送或插话 / 排队命令。
 - 空闲时按任何原生提交键都应执行普通发送。
-- 文档应说明 Desktop 2.6.5+ 在 `Settings > Shortcuts > Prompt` 原生开放 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作，并说明 2.6.5+（已实测 2.6.7）原生 prompt 快捷键先于插件命令分发，升级后需要卸载或禁用 `enter-newline`、把 `prompt.newline` 设为 `Enter` 并在冲突提示中选择 Replace（`prompt.submit` 变为 `none`），而不是把 `prompt.submit` 改到与 `prompt.submit.alternate` 冲突的 `Mod+Enter`。
-- `enter-newline/install.ps1` 的提示文字应在 2.6.1 / 2.6.3 说明之外注明 2.6.5+ 改用原生 `prompt.newline` 并禁用或卸载本插件。
+- 文档应说明 Desktop 2.6.5+ 在 `Settings > Shortcuts > Prompt` 原生开放 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作，并说明原生 Prompt 动作先于插件快捷键分发、默认 `prompt.submit`（`Enter`）会抢占 `enter-newline` 的 `Enter` 绑定。
+- 文档应说明 Desktop 2.6.5+（含 2.6.7）推荐同时保留 `Enter` 与 `Shift+Enter` 换行：保持 `enter-newline` 启用负责 `Enter`、保留原生 `prompt.newline` 默认 `Shift+Enter` 并解除 `prompt.submit` 绑定；原生-only 方案（`prompt.newline = Enter` + 卸载/禁用插件）只适合不需要 `Shift+Enter` 的情况。
+- 文档应说明 Settings > Shortcuts 录制新键会替换该动作的整个绑定（不能追加并列快捷键；`+` 仅用于追加多段序列），把 `prompt.newline` 录成 `Enter` 会使 `Shift+Enter` 失效，且不要把 `prompt.submit` 改到会与 `prompt.submit.alternate` 冲突的 `Mod+Enter`。
+- 文档应说明 `prompt.submit.first`（`Alt+Enter`）是插到队列最前而非队尾，并给出队尾追加的替代键位（`后续消息行为 = Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`）。
+- `enter-newline/install.ps1` 的提示文字应说明 Desktop 2.6.1 / 2.6.3 的原生提交规则，并注明 2.6.5+ 推荐插件负责 `Enter` + 原生 `Shift+Enter`（解除 `prompt.submit` 绑定）和原生-only 替代方案。
 
 ## 代理开关
 
@@ -113,4 +116,4 @@
 - 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。
 - `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。
-- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 兼容规则、2.6.4+ 持久终端 `configuredShell`、2.6.6 按服务器隔离 GUI 插件，以及 2.6.7（contract 1.23）在本机实测的兼容结果、`enter-newline` 退役迁移、`net-proxy` 2.1.0 去除重复新会话胶囊、`session-overview` 顶部图标覆盖位置和其余插件无需修改的结论。
+- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 1.22 / 2.6.7 contract 1.23 对同 major 旧 minor 插件的兼容规则、2.6.4+ 持久终端 `configuredShell`、2.6.6 按服务器隔离 GUI 插件的影响，以及 2.6.7 实测的兼容结果（`net-proxy` 2.1.0 去除重复新会话胶囊、`session-overview` 顶部图标覆盖位置、`enter-newline` 被原生 `prompt.submit` 抢占与混合/原生-only 两种方案、录制 `prompt.newline` 会替换默认 `Shift+Enter`、`prompt.submit.first` 插队首而非队尾、其余插件无需修改）。
