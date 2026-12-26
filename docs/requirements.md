@@ -22,6 +22,8 @@
 - `enter-newline/install.ps1` 的提示文字应反映 2.4.0 只提供可改键的「插入换行」，其余提交键遵循 Desktop 2.6.1 / 2.6.3 原生规则，不宣传已移除的 `Ctrl+Enter` 发送或插话 / 排队命令。
 - 空闲时按任何原生提交键都应执行普通发送。
 - 文档应说明 Desktop 2.6.5+ 在 `Settings > Shortcuts > Prompt` 原生开放 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作，升级后优先使用原生绑定并禁用或卸载 `enter-newline`，避免重复绑定。
+- 文档应说明 Desktop 2.6.5+（含 2.6.7）原生 Prompt 动作先于插件快捷键分发，默认 `prompt.submit`（`Enter`）会抢占 `enter-newline` 的 `Enter` 绑定；要同时保留 `Enter` 与 `Shift+Enter` 换行，应保持插件启用并由其处理 `Enter`、保留原生 `prompt.newline` 默认 `Shift+Enter` 并解除 `prompt.submit` 绑定。
+- 文档应说明 Settings > Shortcuts 录制新键会替换该动作的整个绑定（不能追加并列快捷键；`+` 仅用于追加多段序列），把 `prompt.newline` 录成 `Enter` 会使 `Shift+Enter` 失效；原生-only 方案只适合不需要 `Shift+Enter` 的情况。
 
 ## 代理开关
 
@@ -112,4 +114,4 @@
 - 每次 OpenCode Desktop 升级应在实际版本上复核插件行为，并按结果更新里程碑 tag、插件安装建议与兼容性文档。
 - `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。
-- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 1.22 对同 major 旧 minor 插件的兼容规则、2.6.4+ 持久终端 `configuredShell` 与 2.6.6 按服务器隔离 GUI 插件的预备影响，并明确标注本机尚未升级实测。
+- 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 1.22 / 2.6.7 contract 1.23 对同 major 旧 minor 插件的兼容规则、2.6.4+ 持久终端 `configuredShell` 与 2.6.6 按服务器隔离 GUI 插件的影响，并记录 2.6.7 上 `enter-newline` 被原生 `prompt.submit` 抢占、录制 `prompt.newline` 会替换默认 `Shift+Enter`，以及 `prompt.submit.first`（Alt+Enter）是插队首而非队尾的实测结果。

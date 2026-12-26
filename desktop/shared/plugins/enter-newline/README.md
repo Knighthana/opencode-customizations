@@ -7,6 +7,11 @@
 `prompt.submit*` 命令，也没有“按指定投递方式提交草稿”的接口，所以插话、加入队列和
 跟随系统设置发送改由 Desktop 原生按键处理；配置方法见下一节。
 
+> **Desktop 2.6.5+（含 2.6.7）想同时保留 `Enter` 和 `Shift+Enter` 换行时：** 继续启用本插件，
+> 在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 的绑定并保留原生 `prompt.newline`
+> 默认 `Shift+Enter`；插件负责 `Enter`，原生负责 `Shift+Enter`。只想要 `Enter` 换行时也可改用
+> 原生 `prompt.newline = Enter` 并卸载本插件，但原生 `Shift+Enter` 会一同被替换。详见下文。
+
 ## Desktop 2.6.1 / 2.6.3 上怎么配
 
 先了解 Desktop 2.6.1 与 2.6.3 的原生提交规则（`Settings > General > 后续消息行为`，下文简称
@@ -32,9 +37,21 @@
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
-## Desktop 2.6.5+（预备，尚未在本机实测）
+## Desktop 2.6.5+（含 2.6.7，已实测）
 
-上游 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放了 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。升级到 2.6.5+ 后可以直接把 `prompt.newline` 设为 `Enter`、`prompt.submit` 设为 `Mod+Enter` 等，原生完成本插件的换行功能并额外支持独立配置插话/排队键位；建议升级后优先使用原生快捷键，并禁用或卸载 `enter-newline`，避免绑定重复。2.6.1 / 2.6.3 没有这组可改键动作，仍按上一节配置。
+上游 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放了 `prompt.submit`、`prompt.newline`、`prompt.submit.alternate`、`prompt.submit.first`、`prompt.submit.inPlace` 五个可改键动作。Desktop 2.6.5+ 的 composer 会先分发原生 Prompt 动作，再分发插件快捷键（2.6.7 源码顺序为 `prompt.submit.first` → `prompt.submit.inPlace` → `prompt.submit.alternate` → `prompt.submit` → `prompt.newline`），因此原生默认的 `prompt.submit`（`Enter`）会抢在插件的 `Enter` 绑定之前执行，本插件无法在 2.6.5+ 上拦截 `Enter`。
+
+**推荐：插件负责 `Enter`，原生负责 `Shift+Enter`。** 以 `后续消息行为 = 加入队列（Queue）` 为例，在 `Settings > Shortcuts > Prompt` 中：
+
+1. 解除 `prompt.submit` 的 `Enter` 绑定（不要设为 `Mod+Enter` / `Mod+Shift+Enter`：`prompt.submit.alternate` 默认同时占用 `Mod+Enter` / `Mod+Shift+Enter` 并先分发，`Mod+Enter` 会抢占反向投递）。
+2. 保留 `prompt.newline` 默认 `Shift+Enter`（不要把它录成 `Enter`）。
+3. 保留 `prompt.submit.alternate` 默认 `Ctrl/Cmd+Enter`（与“后续消息行为”相反，Queue 时运行中即插话引导）和 `prompt.submit.inPlace` 默认 `Alt+Shift+Enter`（Windows/Linux，原地默认投递）。
+4. 保持 `enter-newline` 启用。它的「插入换行」默认绑定 `Enter`，在 `prompt.submit` 未绑定 `Enter` 后不会再被原生抢占。
+5. `Alt+Enter` 的原生默认 `prompt.submit.first`（“排到最前”）会插到队列**最前**，不是队尾。若希望 `Alt+Enter` 始终按队列尾部追加：保持 `后续消息行为 = Queue`，解除 `prompt.submit.first` 的绑定，再把 `prompt.submit` 录成 `Alt+Enter`。这样 `Alt+Enter` 走默认投递，运行中追加队尾；注意若把 `后续消息行为` 改成“引导”，它会随之变成插话引导（2.6.7 没有无条件的“始终 Queue 且队尾”原生动作）。若你接受 `Alt+Enter` 插队首，则保留 `prompt.submit.first` 默认 `Alt+Enter`、`prompt.submit` 未绑定即可。
+
+> **为什么不能只录 `Enter` 到 `prompt.newline` 来同时保留两个键：** Settings > Shortcuts 里录制新键会替换该动作的整个绑定，不是追加并列键；行右侧的 `+` 是给当前绑定追加下一段形成多段按键序列，不是第二个并列快捷键。把 `prompt.newline` 录为 `Enter` 会让原来的 `Shift+Enter` 一并消失。只想要 `Enter` 换行、不需要 `Shift+Enter` 时，也可以把 `prompt.newline` 设为 `Enter` 后卸载/禁用本插件。
+
+2.6.1 / 2.6.3 没有这组可改键动作，仍按上一节配置并使用本插件。
 
 ## 功能与按键
 

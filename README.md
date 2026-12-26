@@ -2,7 +2,7 @@
 
 给 OpenCode Desktop 补上几个原生没有的功能，并提供 OpenCode CLI / TUI 的键位定制：
 
-- **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.1 / 2.6.3 的插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成，配置方法见[下文](#enter-newline)。
+- **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.5+ 上保持本插件负责 `Enter`、原生 `prompt.newline` 保留 `Shift+Enter`，即可同时保留两种换行键（需解除 `prompt.submit` 的绑定，见[下文](#enter-newline)）。插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装。
@@ -25,6 +25,7 @@
 | `2.5.1-v0.1.0` | 2.5.1（Electron，最后一个 2.5.x） | `enter-newline`、`net-proxy`、`opencode-lsp`、`msys-shell` |
 | `2.6.1-v0.2.0` | 2.6.1（Rune / Psychoscript） | 六个插件全部安装并启用；`session-overview` 默认开启（2.6.1 没有原生 Home） |
 | `2.6.3-v0.3.0` | 2.6.3（Rune / Psychoscript） | 推荐 `enter-newline`、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`session-overview` 为**可选安装、推荐不安装**（原生 Home 与 `Alt+Home` 已回归）；已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview` |
+| 2.6.7 复核（2026-12-25，尚未打 tag） | 2.6.7（Rune / Psychoscript） | 推荐 `enter-newline`（负责 `Enter`，同时原生 `prompt.newline` 保留默认 `Shift+Enter`）、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`prompt.submit` 需解除绑定；`session-overview` 为**可选安装、推荐不安装** |
 
 `cli-tui/` 下的 V1 / V2 键位按 CLI / TUI 版本分别维护，不参与 Desktop 插件里程碑分配。
 
@@ -32,8 +33,8 @@
 
 | 你的情况 | 装这个 |
 | --- | --- |
-| 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline`（`Enter` 换行；插话/排队见[配置表](#enter-newline)） |
-| 想让 `Enter` 换行、`Ctrl/Cmd+Enter` 插话发送（2.6.1 / 2.6.3 需按配置表设置） | `enter-newline` |
+| 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline`（2.6.1 / 2.6.3 默认可用；2.6.5+ 需解除 `prompt.submit` 绑定并让原生 `prompt.newline` 保持默认 `Shift+Enter`，见[配置](#enter-newline)） |
+| 想让 `Enter` 和 `Shift+Enter` 都换行、`Ctrl/Cmd+Enter` 插话发送 | `enter-newline` + 原生 `prompt.newline` 保留 `Shift+Enter`（2.6.5+ 需按配置表解除 `prompt.submit`；不要清空或覆盖 `prompt.newline`） |
 | 有时需要代理访问模型或网页，有时又不需要 | `net-proxy` |
 | 不想为了切代理改系统环境变量、重启 Desktop，或装常驻软件 | `net-proxy` |
 | 用 V2，希望 agent 能查诊断、hover、定义、引用、符号 | `opencode-lsp` |
@@ -59,7 +60,7 @@ CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `c
 在仓库根目录执行：
 
 ```powershell
-# Enter 换行（Ctrl+Enter 插话 / Alt+Enter 排队由原生快捷键和“后续消息行为”设置决定）
+# Enter 换行（2.6.5+ 配合解除 prompt.submit 绑定、原生 prompt.newline 保留 Shift+Enter；插话/排队由原生快捷键和“后续消息行为”设置决定）
 powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 
 # 输入框上方的代理开关
@@ -106,7 +107,7 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`ne
 
 ## enter-newline
 
-插件提供一个可改键的「插入换行」命令，默认把 `Enter` 变成换行：
+插件提供一个可改键的「插入换行」命令，默认把 `Enter` 变成换行。**2.6.5+（含 2.6.7）推荐让本插件负责 `Enter`、原生 `prompt.newline` 保留默认 `Shift+Enter`**：解除 `prompt.submit` 的绑定后，原生不再抢占 `Enter`，同时 `Shift+Enter` 仍由原生换行。不要在 Settings 里把 `prompt.newline` 录成 `Enter`——那会替换而不是追加，`Shift+Enter` 会随之失效。详见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
 
 | 按键 | 安装后 |
 | --- | --- |

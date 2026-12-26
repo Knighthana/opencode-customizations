@@ -1,5 +1,19 @@
 # Changelog
 
+## Desktop 2.6.7 — 2026-12-25（换行键修正）
+
+- 复查发现 Desktop Settings 录制 `prompt.newline = Enter` 会替换其默认 `Shift+Enter`（录制保存单个按键序列，`+` 只是追加多段序列，不能录并列快捷键），因此仅用原生 `prompt.newline = Enter` 会使 `Shift+Enter` 换行失效。
+- 2.6.7 当前推荐：保持 `enter-newline` 启用负责 `Enter`，`Settings > Shortcuts > Prompt` 里 `prompt.submit` 解除绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`；同时把 `prompt.submit.alternate` 恢复默认 `Ctrl+Enter`。本机已重新安装 `enter-newline` 回到全局配置；用户需在界面修正键位。
+- `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md` 补充 `prompt.submit.first`（Alt+Enter）源码语义：它是 `SubmitMode::QueueFirst`，始终 Queue 但经 `first_queued` / `enqueue_prompt_first` 插到队列最前，不是队尾；要队尾追加可在 `后续消息行为=Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`（随设置生效，不是无条件）。
+- 从根 README、`enter-newline/README.md`、`install.ps1` 提示、`docs/compatibility.md`、`docs/desktop-internals.md` 与 `docs/requirements.md` 修正上一版“2.6.5+ 一律卸载插件”的说明，区分同时保留 `Enter`/`Shift+Enter`（插件+原生混合）与原生-only（仅 `Enter`，失去 `Shift+Enter`）两种方案。
+
+## Desktop 2.6.7 — 2026-12-24
+
+- 本机从 Desktop 2.6.3 升级到 2.6.7；复核发现 `enter-newline` 虽能加载，但 `Enter` 绑定会被 2.6.5+ 原生 Prompt 快捷键（默认 `prompt.submit` = `Enter`）先手抢占，实际无法插入换行。已从全局 `opencode.json` 卸载 `enter-newline`，保留 `net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`，并保持 `session-overview` 禁用。
+- `net-proxy` 胶囊、`session-directory` 标题栏按钮及 `opencode-lsp` 的 `lsp_*` 工具在 2.6.7 上正常；`net-proxy`、`opencode-lsp`、`session-directory`、`session-overview`、`msys-shell` 的 `verify.ps1 -Deep` 全部通过；contract 1.23 对既有 1.21 manifest 保持兼容。
+- 更新 `enter-newline` / 根 README 的 2.6.5+ 说明：改用原生 `Settings > Shortcuts > Prompt`，先把 `prompt.newline` 设为 `Enter` 并解除 `prompt.submit` 的 `Enter`（不要占用已被 `prompt.submit.alternate` 使用的 `Mod+Enter` / `Mod+Shift+Enter`），再保留 `prompt.submit.alternate` / `prompt.submit.first` / `prompt.submit.inPlace` 作为插话引导、排队等原生绑定。
+- 更新 `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`，记录 2.6.7 实测结果、契约 1.23 与原生 Prompt 键位先于插件命令分发的源码依据，以及 2.6.7 相关验证记录。
+
 ## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级）
 
 - 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，标注尚未在本机升级实测。

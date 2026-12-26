@@ -320,14 +320,17 @@ $env:BUN_BE_BUN = "1"
 - 原生提交规则（`session/inbox/send.rs`）：`SubmitMode::Default` 按 `followUpBehavior`（`Steer` / `Queue`）；`SubmitMode::Alternate`（`Mod+Enter`）使用相反投递；`SubmitMode::QueueFirst`（`Alt+Enter`）运行中始终优先加入队列，与系统设置无关；`SubmitMode::InPlace` 不滚动时间线。
 - 因此 `enter-newline` 2.3.0 的 `runDelivery()` 调用 `Commands.Run("prompt.submit*")` 在 2.6.1 / 2.6.3 上失败，按键落回原生处理；2.4.0 只保留 `newline` 命令（`Composer.InsertText("\n")`），其余投递由用户按原生规则配置“后续消息行为”。2026-12-18 上游 `dev` 的 contract 1.22（PR #72499）把 `Commands.Run` 允许列表扩大到部分 UI / `server-write` 命令，但仍未包含 `prompt.submit*`，`Composer` 也仅增加 `Submitted` 信号等观察接口，仍无提交方法。
 
-## OpenCode Desktop 2.6.4–2.6.6（预备调查，2026-12-21）
+## OpenCode Desktop 2.6.4–2.6.7
 
-- 本机仍为 2.6.1；以下按上游 release notes 与 tag 源码摘录，尚未在新版本实测。
-- 2.6.4 / 2.6.5 / 2.6.6 的 Psychoscript contract 均为 1.22；`contract.json` 的 versioning 规则写明同 major 的旧 minor 插件原样运行，新 minor 只做增量，未知可选 props 会告警并回退默认值。现有六个插件 manifest 的 `contract = "1.21"` 在 2.6.4+ 的兼容性预期成立，升级后仍以实际日志和 `verify -Deep` 为准。
-- 2.6.5 `packages/desktop/crates/opencode-ui/src/keymap/mod.rs` 把 `Submit`、`Newline`、`SubmitAlternate`、`SubmitFirst`、`SubmitInPlace` 加入 `PROMPT: [SubmitFirst, SubmitInPlace, SubmitAlternate, Submit, Newline]`，用 `scoped(...)` 注册在 `Prompt` 分组，默认键位与 2.6.1 相同并新增 `Newline`（`prompt.newline`，默认 `shift+enter`，macOS 另含 `alt+shift+enter`）。`Settings > Shortcuts > Prompt` 可录制改键；因此 `enter-newline` 在 2.6.5+ 可以退役，优先用原生 `prompt.newline`。
-- 2.6.4 起 `persistent-pty.ts` 的 `configuredShell` 仍在（2.6.3 首次加入），用于解析位置配置的 `shell`。
+- 本机于 2026-12-24 从 2.6.3 升级到 2.6.7；以下 2.6.4–2.6.6 内容先按上游 release notes 与 tag 源码摘录，2.6.7 部分已实测。
+- 2.6.4 / 2.6.5 / 2.6.6 的 Psychoscript contract 均为 1.22，2.6.7 为 1.23；`contract.json` 的 versioning 规则写明同 major 的旧 minor 插件原样运行，新 minor 只做增量，未知可选 props 会告警并回退默认值。现有窗口插件 manifest 的 `contract = "1.21"` 在 2.6.4+ 与 2.6.7 上均可加载。
+- 2.6.5 `packages/desktop/crates/opencode-ui/src/keymap/mod.rs` 把 `Submit`、`Newline`、`SubmitAlternate`、`SubmitFirst`、`SubmitInPlace` 加入 `PROMPT: [SubmitFirst, SubmitInPlace, SubmitAlternate, Submit, Newline]`，用 `scoped(...)` 注册在 `Prompt` 分组，默认键位为 `prompt.submit = enter`、`prompt.newline = shift+enter`（macOS 另含 `alt+shift+enter`）、`prompt.submit.alternate = mod+enter, mod+shift+enter`、`prompt.submit.first = alt+enter`、`prompt.submit.inPlace = alt+shift+enter`（Windows/Linux）。`Settings > Shortcuts > Prompt` 可录制改键；`settings_get` / `settings_set` 明确拒绝代改 `keybinds`，需要用户在界面手动设置。
+- 原生 `prompt.submit.first`（`SubmitMode::QueueFirst`，默认 `Alt+Enter`）虽然运行中始终走 Queue，但 `session/inbox/send.rs` 的 `first_queued` / `send_failed::enqueue_prompt_first` 会把它插到队列**最前**（`#63109`），不是队尾。若要让 `Alt+Enter` 追加到队尾，可在 `后续消息行为 = Queue` 时解除 `prompt.submit.first` 的绑定，并把遵循设置的 `prompt.submit` 绑定为 `Alt+Enter`；这是随设置生效的队尾追加，不是无条件始终 Queue。Desktop 2.6.7 没有独立的“无条件 Queue 且追加队尾”原生动作。
+- **2.6.7 插件命令失效与 `Shift+Enter` 丢失原因（源码确认）**：`packages/desktop/apps/desktop/src/shell/view/composer/keys.rs` 的 `composer_on_key_inner` 在 `shortcuts::dispatch_shortcut` 之前调用 `dispatch_prompt_key`，而 `dispatch_prompt_key` 按 `Bind::PROMPT` 顺序寻找第一个匹配项；默认 `prompt.submit` 占用 `Enter`，`enter-newline` 的 `Enter` 命令会被抢占。另一方面 `settings/pages/shortcuts/machine.rs` 的录制保存为单个 `KeySequence`（`Event::Extended` 只是在已有 chord 后追加形成多段序列），保存会替换 `settings.v3.keybinds[id]`，因此把 `prompt.newline` 录成 `Enter` 会替换默认 `Shift+Enter`；要两者都保留，应让插件处理 `Enter`、原生 `prompt.newline` 保持默认 `Shift+Enter`，并解除 `prompt.submit` 绑定。
+- 2.6.7 的 GUI 插件同步仍由本地 sidecar 的 `GET /api/plugin` + `GET /api/plugin/gui` 驱动：`plugin_host/runtime/sidecar.rs` / `fetch.rs` 读取本地插件目录，`sources::read` 只哈希 `kept` 文件（`plugin.toml`、脚本、JSON、locales、HTML、CSS、WGSL、icons）得到 SHA-256，信任记录在 Desktop SQLite 的 `plugin_trust` 表；2.6.7 的 `plugin_host/runtime/sidecar/staging.rs` 只是新增远程/Web 未提交 bundle 的字节预算缓存，不改变本地插件行为。
+- 2.6.4 起 `persistentPty.ts` 的 `configuredShell` 仍在（2.6.3 首次加入），用于解析位置配置的 `shell`。
 - 2.6.6 的 GUI 插件发现改为按 server 作用域（Web / 远程 Desktop），`GET /api/plugin/gui?include=files` 返回 bundle 文件；本机 host server 的插件仍保留。
-- 升级到 2.6.4+ 后第一步仍按 `docs/compatibility.md` 的升级流程跑六个 `verify.ps1 -Deep` 和测试，再验证实际界面。
+- 升级到 2.6.4+ 后第一步仍按 `docs/compatibility.md` 的升级流程跑相关 `verify.ps1 -Deep` 和测试，再验证实际界面；2.6.5+ 想同时保留 `Enter` / `Shift+Enter` 换行时，还应在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 绑定，保留 `prompt.newline` 默认 `Shift+Enter` 和 `enter-newline` 插件。
 
 ## 注意
 

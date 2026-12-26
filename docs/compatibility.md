@@ -67,6 +67,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-18 | 2.6.3 | 2.6.3 | Windows | 升级复核：6 个插件服务端 active、`plugin_trust` 保留；全部 6 个 `verify -Deep` 通过（含 msys-shell 的 Rune 路径修复）；`lsp.servers` 可用；msys-shell tests 20 通过；lsp tests 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；`session-overview` 按版本分配为可选 / 推荐不安装；追加复核发现 `enter-newline` 2.3.0 的 steer/queue/system 因 `Commands.Run` 权限失败，已改为 2.4.0 仅保留插入换行并给出配置表 | 通过（含 `enter-newline` 功能收缩） |
 | 2026-12-19 | 2.6.1 | 2.6.1 | Windows | `msys-shell`：显式 `-BashPath` 安装并启用 + `verify -Deep`；tests 29 通过（有序候选/无效列表不改配置/真实文件身份/API 发现项复用）；agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；GUI 手动改选 PowerShell 后 agent shell 实际走 PowerShell，恢复 bash 后正常 | 通过 |
 | 2026-12-20 | 2.6.1 | 2.6.1 | Windows | 按上游 `v2.6.1` 源码复核原生提交键位与 `Commands.Run` 拒绝；6 个插件 `verify -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；`Settings > Shortcuts` 搜索「换行」仅显示 `enter-newline` 的「插入换行」默认 `Enter`；界面重置残留 keybind 后 `settings.v3.keybinds = {}`；确认 2.6.1 持久终端不读取配置 `shell` | 通过 |
+| 2026-12-25 | 2.6.7 | 2.6.7 | Windows | 复查快捷键与原生 `prompt.newline` 单绑定行为：Settings 录制 `Enter` 会替换默认 `Shift+Enter`（`+` 仅追加多段序列，不能录并列键），已重新启用 `enter-newline` 承接 `Enter`、原生 `prompt.newline` 保留 `Shift+Enter`；当前 keybinds 的 `prompt.submit = mod+enter` / `prompt.submit.alternate = mod+shift+enter` 需恢复为解除 `prompt.submit` 与默认 `mod+enter` 反向投递 | 待用户在界面修正键位 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -167,14 +168,15 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - **`enter-newline` 2.3.0 的缺陷与 2.4.0 的收缩**：2.3.0 的 `steer` / `queue` / `system` 命令用 `Commands.Run("prompt.submit")` / `"prompt.submit.alternate"` 调用内置命令，但 Desktop 2.6.1 / 2.6.3 的 `Commands.Run` 只允许非内置插件运行自己的命令；`Composer` 也没有按指定投递方式提交草稿的方法。命令运行时失败后按键落回原生处理：当前系统“后续消息行为=引导（Steer）”下，原生 `Ctrl+Enter`（相反投递）变成排队，原生 `Alt+Enter`（始终优先排队）也是排队。`enter-newline` 2.4.0 删除这三个无法工作的命令，只保留可改键的「插入换行」。
 - **Desktop 2.6.1 / 2.6.3 的推荐配置**：`Enter` 换行 + `Ctrl+Enter` 运行中插话引导 + `Alt+Enter` 加入队列，需要把 `Settings > General > 后续消息行为` 设为**加入队列（Queue）**（代价是发送按钮等默认提交也会排队）；如果希望 `Ctrl+Enter` 排队、发送按钮保持引导，则设为**引导（Steer）**。`Alt+Enter` 插话引导和插话/排队/跟随系统命令的独立改键在 2.6.1 / 2.6.3 上无法实现，详见 [`enter-newline/README.md`](../desktop/shared/plugins/enter-newline/README.md)，等待上游提供受支持的提交 API。
 
-## Desktop 2.6.4–2.6.6 预备记录（2026-12-21，本机尚未升级）
+## Desktop 2.6.4–2.6.7 记录（2026-12-24 复核）
 
-- 上游最新 release 为 `v2.6.6`（2026-12-20）；本机仍是 Desktop 2.6.1，下面内容来自上游 release notes 与 tag 源码，升级后仍需实际复核。
-- 2.6.4 起 Psychoscript contract 升到 1.22（`opencode-plugin-spec/contract.json`）；contract 规则保证同 major 的旧 minor 插件无需修改即可运行，现有插件 manifest 的 `contract = "1.21"` 可继续加载。该版本同时扩展 GUI 插件 SDK（零构建 TS/JSX、新槽位/菜单、`ui.canvas`/`ui.chart` 等），`Commands.Run` 的允许列表扩大但未包含 `prompt.submit*`。
-- 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放 5 个可改键动作：`prompt.submit`（默认 `Enter`）、`prompt.newline`（默认 `Shift+Enter`；macOS 还含 `Option+Shift+Return`）、`prompt.submit.alternate`（默认 `Mod+Enter` / `Mod+Shift+Enter`，与 `后续消息行为` 相反）、`prompt.submit.first`（默认 `Alt+Enter`，运行中始终优先排队）、`prompt.submit.inPlace`（默认 macOS `Ctrl+Enter`、Windows/Linux `Alt+Shift+Enter`）；源码分发顺序为 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`。2.6.5+ 可以把 `prompt.newline` 改到 `Enter`、`prompt.submit` 改到 `Mod+Enter`，原生完成原先 `enter-newline` 的目标并进一步独立改键；升级后应优先试用原生绑定，并将 `enter-newline` 禁用或卸载，避免重复绑定。
+- 2026-12-21 曾按上游 release notes 与 tag 源码预备 2.6.4–2.6.6 变化（当时本机仍是 2.6.1）；2026-12-24 本机已从 2.6.3 直接升级到 **2.6.7**，以下补上实测结果。
+- 2.6.4 起 Psychoscript contract 升到 1.22，2.6.7 为 1.23（`opencode-plugin-spec/contract.json`）；contract 规则保证同 major 的旧 minor 插件无需修改即可运行，现有窗口插件 manifest 的 `contract = "1.21"` 在 2.6.7 上可继续加载。该版本同时扩展 GUI 插件 SDK（零构建 TS/JSX、新槽位/菜单、`ui.canvas`/`ui.chart` 等），`Commands.Run` 的允许列表扩大但未包含 `prompt.submit*`。
+- 2.6.5 在 `Settings > Shortcuts > Prompt` 原生开放 5 个可改键动作：`prompt.submit`（默认 `Enter`）、`prompt.newline`（默认 `Shift+Enter`；macOS 还含 `Option+Shift+Return`）、`prompt.submit.alternate`（默认 `Mod+Enter` / `Mod+Shift+Enter`，与 `后续消息行为` 相反）、`prompt.submit.first`（默认 `Alt+Enter`，运行中始终优先排队）、`prompt.submit.inPlace`（默认 macOS `Ctrl+Enter`、Windows/Linux `Alt+Shift+Enter`）；源码分发顺序为 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`。2.6.5+ 想同时保留 `Enter` 与 `Shift+Enter` 换行时，保留 `enter-newline` 负责 `Enter`，只解除 `prompt.submit` 绑定并保留 `prompt.newline` 默认 `Shift+Enter`；Settings 录制新键会替换该动作的整个绑定（`+` 仅追加多段按键序列，不是并列绑定），把 `prompt.newline` 录成 `Enter` 会使 `Shift+Enter` 失效。原生-only 方案（`prompt.newline = Enter` + 卸载/禁用插件）只适合不需要 `Shift+Enter` 的情况。
+- 2.6.7 的 composer 先调用 `dispatch_prompt_key` 匹配 `Bind::PROMPT`，再调用 `shortcuts::dispatch_shortcut` 分发插件命令；默认 `prompt.submit` 占用 `Enter`，所以只有解除 `prompt.submit` 绑定后，`enter-newline` 2.4.0 的 `Enter` 命令才能在 2.6.7 上触发。本次本机复核已重新启用 `enter-newline`，保留 `net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`，`session-overview` 保持禁用；`net-proxy` 胶囊和 `session-directory` 标题栏按钮界面可见，`opencode-lsp` 的 `lsp_*` 工具可用，`msys-shell` / `opencode-lsp` / `net-proxy` / `session-directory` / `session-overview` 的 `verify -Deep` 通过。当前 Desktop 设置仍需在界面修正：`prompt.newline` 恢复默认 `Shift+Enter`、`prompt.submit` 解除绑定（当前误设为 `mod+enter`）、`prompt.submit.alternate` 恢复默认 `mod+enter`（当前为 `mod+shift+enter`）。
 - 2.6.4 起 `persistentPty.create` 持续传入 `configuredShell`（2.6.3 已加入），`msys-shell` 的内置持久终端跟随配置 `shell` 在 2.6.4+ 预期继续成立，升级后复核。
-- 2.6.6 为 OpenCode Web / 远程服务器增加实验性 GUI 插件支持，按服务器隔离发现、密钥、刷新与重连，并在 `Settings > Extensions > Plugins` 只显示所选服务器的插件；本机桌面插件仍作为 host server 插件保留。升级后需实际核对 4 个窗口插件的加载与信任状态。
-- 2.6.4–2.6.6 的 sidebar / 会话列表和快捷键覆盖也有较多改动；`session-overview` 继续按 2.6.3+ 的建议（可选、推荐不安装），升级后检查其余插件入口是否仍在预期位置。
+- 2.6.6 为 OpenCode Web / 远程服务器增加实验性 GUI 插件支持，按服务器隔离发现、密钥、刷新与重连，并在 `Settings > Extensions > Plugins` 只显示所选服务器的插件；本机桌面插件仍作为 host server 插件保留，2.6.7 升级后已确认本地窗口插件加载与信任状态。
+- 2.6.4–2.6.7 的 sidebar / 会话列表和快捷键覆盖也有较多改动；`session-overview` 继续按 2.6.3+ 的建议（可选、推荐不安装），升级后检查其余插件入口仍在预期位置。
 
 ## CLI / TUI 键位的版本差异
 
