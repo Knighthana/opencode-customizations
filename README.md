@@ -215,7 +215,7 @@ OpenCode Desktop 的模型请求、WebFetch、WebSearch 都发在同一个服务
 
 ## msys-shell
 
-Windows 上让 agent 的 shell 工具和命令插值使用 MSYS2 bash；Desktop 2.6.3+ 的内置持久终端也会跟随全局 `shell` 配置（2.6.1 的持久终端处理器尚未读取该配置）。安装时记录原来的 shell 配置和后台服务环境，卸载时恢复。
+Windows 上让 agent 的 shell 工具和命令插值使用 MSYS2 bash；Desktop 2.6.3+ 的内置持久终端也会跟随全局 `shell` 配置（2.6.1 的持久终端处理器尚未读取该配置）。2.6.7 上 `opencode-pty` 启动内置终端时不带 `-l` 且会用注册表环境覆盖服务 `PATH`，`msys-shell` 通过服务环境 `PROMPT_COMMAND` 在首个提示符前 source `bash-env.sh` 补齐工具链 PATH，不改 MSYS2 或用户 rc/profile。安装时记录原来的 shell 配置和后台服务环境，卸载时恢复。
 
 详细参数和限制见 [`msys-shell/README.md`](desktop/windows/plugins/msys-shell/README.md)。
 

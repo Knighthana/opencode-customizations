@@ -256,9 +256,14 @@ $env:BUN_BE_BUN = "1"
   先解析 shell，再触发该 hook，然后按 shell 名称拼参数：`cmd` 用 `/c`，
   `powershell`/`pwsh` 用 `-NoLogo -NoProfile -NonInteractive -Command`，
   `zsh` 用 `+o nomatch -c`，其余（包括 bash）用 `-c`。
-- 内置终端走另一条 PTY 创建路径，**不触发** `shell.create.before`；PTY 只
-  读取 `shell` 选择，并对 `bash`/`zsh`/`sh` 等登录 shell 追加 `-l`。因此
-  `msys-shell` 需要安装脚本额外写全局 `shell`。
+- 内置终端走另一条 PTY 创建路径，**不触发** `shell.create.before`。需要区分两条
+  API：`Pty.create`（`/api/pty`，`packages/server/src/handlers/pty.ts`）在
+  `ShellSelect.login(command)` 为真时追加 `-l`，并把 `process.env` 与请求 `env`
+  合并后传给子进程；内置持久终端走的 `persistentPty.create`
+  （`packages/server/src/handlers/persistent-pty.ts`）**不追加 `-l`**，只传配置的
+  `command` 和客户端给的 `args`（2.6.7 实测为 `<msys2>/usr/bin/bash.exe`，
+  参数为空），并只把请求里的 `env` 交给 `opencode-pty`。因此 `msys-shell` 需要
+  安装脚本额外写全局 `shell`。
 - MSYS2 的 `bash -c` 是非登录非交互 shell，不会读 `/etc/profile`，从 Windows
   进程继承的 PATH 也不含 `/usr/bin`，所以单独把 `shell` 指向 `bash.exe` 时连
   `ls` 都找不到。`msys-shell` 的插件 hook 会在每次 `shell` 工具执行时补 PATH
@@ -268,6 +273,18 @@ $env:BUN_BE_BUN = "1"
   在未设置 `CHERE_INVOKING` 时会 `cd "$HOME"`。所以服务环境设置了
   `CHERE_INVOKING=1`，让内置终端留在 OpenCode 传入的工作目录；`MSYSTEM`
   决定 `/etc/profile` 选择哪个工具链（默认按 UCRT64 设置）。
+- 内置持久终端（2.6.7 实测）：`opencode-pty.exe`（0.6.1）在 Windows 上从
+  `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` 与用户环境
+  构造基础环境（二进制中可见 `System\CurrentControlSet\Control\Session Manager\Environment`、
+  `adding SYS env:`、`adding USER env:`），再合并请求/守护进程环境；注册表里的
+  `Path` 会按 Windows 大小写不敏感规则覆盖服务环境里的 `PATH`。所以仅把 MSYS2
+  bin 前置到服务 `PATH` 无效（持久终端实际拿到不带 MSYS2 的 `Path`，只保留
+  `BASH_ENV`/`MSYSTEM`/`CHERE_INVOKING` 等非注册表变量）。同时持久终端是非登录
+  交互式 bash：不读 `/etc/profile`、忽略 `BASH_ENV`，只读 `/etc/bash.bashrc`
+  设置提示符（仍显示 `$MSYSTEM`）。`msys-shell` 因此把服务环境 `PROMPT_COMMAND`
+  设为 `if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi`，bash 在首个提示符前
+  执行并 source `bash-env.sh` 补齐 `/ucrt64/bin:/usr/local/bin:/usr/bin:/bin`；
+  该变量不在注册表中，能通过 `opencode-pty` 的环境合并。
 - 后台服务环境保存在 `%USERPROFILE%\.config\opencode\service.json` 的 `env`
   字段，由 `opencode-cli.exe service set/unset env <key> <value>` 管理。该命令
   先停止正在运行的后台服务再写入配置，Desktop 之后重新拉起服务；因此要在
@@ -280,10 +297,16 @@ $env:BUN_BE_BUN = "1"
   Desktop 发现，写入 API 返回的原始 `path` 字符串，避免 GUI 多出一项。显式 `-BashPath`
   列表有有效项时严格按用户顺序取第一个，整张列表无效则报错且不改配置；自动选择只是最后一步。
   安装脚本把插件以对象条目写入 `plugins`（选项 `bash`、`msystem`、`envScript`），同时写
-  `shell`；修改前把原 `shell` 和服务环境三个键的 `{ present, value }` 记到
+  `shell`；修改前把原 `shell` 和服务环境四个键（`BASH_ENV`、`MSYSTEM`、`CHERE_INVOKING`、
+  `PROMPT_COMMAND`）的 `{ present, value }` 记到
   `%USERPROFILE%\.config\opencode\msys-shell.state.json`，并把原配置备份为
   `opencode.json.msys-shell.bak`。卸载按该快照恢复/删除配置和 unset 服务环境，再移除状态文件
-  和备份。重装复用已有快照，保证回滚仍回到最初状态。
+  和备份。重装复用已有快照，保证回滚仍回到最初状态。旧状态若含试验性的服务 `PATH`
+  覆盖记录，重装会按记录恢复/移除并删除该旧记录（`opencode-pty` 会覆盖它，已不再使用）。
+- 2.6.7 实测 Bash 行为：`PROMPT_COMMAND` 从环境继承并在每个主提示符前执行，交互式
+  非登录 bash 也生效；在 `opencode-pty` 下用 `PROMPT_COMMAND` source `bash-env.sh`
+  后，`command -v git` 与 `git --version` 正常。`PROMPT_COMMAND` 不在系统/用户注册表
+  中，不会被 `opencode-pty` 的注册表环境覆盖。
 - 2.6.1 实测 GUI「终端 Shell」菜单来源：固定的 `自动（默认）`、`/api/config/shell` 发现结果，
   以及当前生效配置中的单个 `shell` 值；配置值不在发现列表时原样追加显示（例如装入
   `msys-shell` 后显示 `D:/Programs/msys64/usr/bin/bash.exe`，而 API 列表仍只有

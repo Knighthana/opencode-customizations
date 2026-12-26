@@ -103,6 +103,8 @@ if ($Deep) {
     Add-Check 'Install accepts ordered bash candidates' ($installCode -match '\[string\[\]\]\s*\$BashPath') ''
     Add-Check 'Install reads Desktop shell discovery' ($installCode -match '/api/config/shell' -and $installCode -match '\$ShellDiscoveryFile') ''
     Add-Check 'Install reports unusable explicit list' ($installCode -match 'No usable MSYS2 bash') ''
+    Add-Check 'Install manages PROMPT_COMMAND for the built-in terminal' ($installCode -match "managedEnv\s*=\s*@\([^)]*'PROMPT_COMMAND'") ''
+    Add-Check 'CLI arguments are quoted for Windows' ($compatCode -match 'function\s+Join-WindowsArguments' -and $installCode -match 'Join-WindowsArguments\s+\$Arguments') ''
     Add-Check 'File identity handles junctions and file IDs' ($compatCode -match 'function\s+Get-FileIdentity' -and $compatCode -match 'GetFinalPathNameByHandle|GetFileInformationByHandle') ''
     Add-Check 'Shell hook requires matching configured bash' ($indexCode -match 'function\s+isConfiguredBash' -and $indexCode -match 'isConfiguredBash\(event\.shell[,)]') ''
 }
@@ -195,12 +197,19 @@ if (-not $NoServiceEnv -and $cliOk) {
     try {
         $envText = (Invoke-NativeText $cli @('service', 'get', 'env')).Trim()
         $serviceEnv = if ($envText) { ConvertFrom-JsonHashtable $envText } else { [ordered]@{} }
-        $bashEnv = if ($serviceEnv.Contains('BASH_ENV')) { [string]$serviceEnv['BASH_ENV'] } else { '' }
-        $envMsystem = if ($serviceEnv.Contains('MSYSTEM')) { [string]$serviceEnv['MSYSTEM'] } else { '' }
-        $chere = if ($serviceEnv.Contains('CHERE_INVOKING')) { [string]$serviceEnv['CHERE_INVOKING'] } else { '' }
+        $bashKey = Get-EnvMapKey $serviceEnv 'BASH_ENV'
+        $msystemKey = Get-EnvMapKey $serviceEnv 'MSYSTEM'
+        $chereKey = Get-EnvMapKey $serviceEnv 'CHERE_INVOKING'
+        $promptKey = Get-EnvMapKey $serviceEnv 'PROMPT_COMMAND'
+        $bashEnv = if ($bashKey) { [string]$serviceEnv[$bashKey] } else { '' }
+        $envMsystem = if ($msystemKey) { [string]$serviceEnv[$msystemKey] } else { '' }
+        $chere = if ($chereKey) { [string]$serviceEnv[$chereKey] } else { '' }
+        $promptCommand = if ($promptKey) { [string]$serviceEnv[$promptKey] } else { '' }
+        $expectedPromptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
         Add-Check 'Service BASH_ENV matches plugin script' ((Normalize-PluginPath $bashEnv) -eq (Normalize-PluginPath $envScript)) $bashEnv
         Add-Check 'Service MSYSTEM matches plugin option' ($msystem -and ($envMsystem -ieq $msystem)) $envMsystem
         Add-Check 'Service CHERE_INVOKING is enabled' ($chere -eq '1') $chere
+        Add-Check 'Service PROMPT_COMMAND sources BASH_ENV' ($promptCommand -eq $expectedPromptCommand) $promptCommand
     }
     catch {
         Add-Check 'Service environment readable' $false $_.Exception.Message

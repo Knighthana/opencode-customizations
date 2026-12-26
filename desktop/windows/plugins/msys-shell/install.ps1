@@ -7,8 +7,11 @@
       - registers this directory in the global `plugins` array with the
         `bash`, `msystem`, and `envScript` options;
       - sets global `shell` to MSYS2 bash for the built-in terminal;
-      - sets the backend service environment BASH_ENV, MSYSTEM, and
-        CHERE_INVOKING;
+      - sets the backend service environment BASH_ENV, MSYSTEM,
+        CHERE_INVOKING, and PROMPT_COMMAND (sources bash-env.sh before the
+        first prompt) so the built-in interactive terminal launched by
+        OpenCode Desktop finds the toolchain without touching MSYS2 profiles
+        or the user's rc files;
       - records the previous values in msys-shell.state.json before changing
         anything.
 
@@ -78,7 +81,8 @@ $statePath = Join-Path $configDir 'msys-shell.state.json'
 $backupPath = Join-Path $configDir 'opencode.json.msys-shell.bak'
 $schema = 'https://opencode.ai/config.json'
 $envScript = $pluginPath + '/bash-env.sh'
-$managedEnv = @('BASH_ENV', 'MSYSTEM', 'CHERE_INVOKING')
+$promptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
+$managedEnv = @('BASH_ENV', 'MSYSTEM', 'CHERE_INVOKING', 'PROMPT_COMMAND')
 
 if (Test-Path -LiteralPath $jsoncPath) {
     throw @"
@@ -340,7 +344,8 @@ function Invoke-Cli([string]$cli, [string[]]$Arguments) {
     $stdout = [IO.Path]::GetTempFileName()
     $stderr = [IO.Path]::GetTempFileName()
     try {
-        $process = Start-Process -FilePath $cli -ArgumentList $Arguments -NoNewWindow -Wait -PassThru `
+        $argumentLine = Join-WindowsArguments $Arguments
+        $process = Start-Process -FilePath $cli -ArgumentList $argumentLine -NoNewWindow -Wait -PassThru `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         return [pscustomobject]@{
             Code = $process.ExitCode
@@ -451,18 +456,19 @@ if ($Uninstall) {
                 throw 'opencode-cli.exe not found; cannot restore service environment. Pass -CliPath or use -NoServiceEnv.'
             }
             $currentEnv = Get-ServiceEnvMap $cli
-            foreach ($key in $managedEnv) {
-                if (-not $previousEnv.Contains($key)) { continue }
+            foreach ($key in @($previousEnv.Keys)) {
                 $record = $previousEnv[$key]
-                $presentNow = $currentEnv.Contains($key)
+                $existingKey = Get-EnvMapKey $currentEnv $key
+                $presentNow = [bool]$existingKey
                 if ($record['present']) {
                     $wanted = [string]$record['value']
-                    if (-not $presentNow -or [string]$currentEnv[$key] -ne $wanted) {
-                        Set-ServiceEnv $cli $key $wanted
+                    if (-not $presentNow -or [string]$currentEnv[$existingKey] -ne $wanted) {
+                        $targetKey = if ($existingKey) { $existingKey } else { $key }
+                        Set-ServiceEnv $cli $targetKey $wanted
                     }
                 }
                 elseif ($presentNow) {
-                    Unset-ServiceEnv $cli $key
+                    Unset-ServiceEnv $cli $existingKey
                 }
             }
         }
@@ -548,15 +554,58 @@ else {
     $previousEnv = [ordered]@{}
     foreach ($key in $managedEnv) {
         $record = [ordered]@{ present = $false; value = $null }
-        if ($currentEnv -and $currentEnv.Contains($key)) {
+        $existingKey = Get-EnvMapKey $currentEnv $key
+        if ($existingKey) {
             $record['present'] = $true
-            $record['value'] = [string]$currentEnv[$key]
+            $record['value'] = [string]$currentEnv[$existingKey]
         }
         $previousEnv[$key] = $record
     }
     $previous = [ordered]@{
         shell      = $previousShell
         serviceEnv = $previousEnv
+    }
+}
+
+if (-not $previous.Contains('serviceEnv') -or $null -eq $previous['serviceEnv']) {
+    $previous['serviceEnv'] = [ordered]@{}
+}
+$previousEnv = $previous['serviceEnv']
+# State written by older installers has no PROMPT_COMMAND record; add it before
+# this install changes it so uninstall can still restore the pre-install state.
+foreach ($key in $managedEnv) {
+    if ($previousEnv.Contains($key)) { continue }
+    $record = [ordered]@{ present = $false; value = $null }
+    $existingKey = Get-EnvMapKey $currentEnv $key
+    if ($existingKey) {
+        $record['present'] = $true
+        $record['value'] = [string]$currentEnv[$existingKey]
+    }
+    $previousEnv[$key] = $record
+}
+
+# Earlier msys-shell builds tried to inject PATH into the service environment.
+# opencode-pty rebuilds PATH from the Windows registry for the built-in
+# terminal, so that override never helped it; undo it before switching to
+# PROMPT_COMMAND and drop the record so uninstall does not touch PATH again.
+if (-not $NoServiceEnv) {
+    $legacyPathKey = Get-EnvMapKey $previousEnv 'PATH'
+    if ($legacyPathKey) {
+        $legacyPathRecord = $previousEnv[$legacyPathKey]
+        $currentPathKey = Get-EnvMapKey $currentEnv 'PATH'
+        if ($legacyPathRecord['present']) {
+            $wantedLegacyPath = [string]$legacyPathRecord['value']
+            if (-not $currentPathKey -or [string]$currentEnv[$currentPathKey] -ne $wantedLegacyPath) {
+                $targetKey = if ($currentPathKey) { $currentPathKey } else { 'PATH' }
+                Set-ServiceEnv $cli $targetKey $wantedLegacyPath
+                $currentEnv[$targetKey] = $wantedLegacyPath
+            }
+        }
+        elseif ($currentPathKey) {
+            Unset-ServiceEnv $cli $currentPathKey
+            $currentEnv.Remove($currentPathKey)
+        }
+        $previousEnv.Remove($legacyPathKey)
     }
 }
 
@@ -609,11 +658,14 @@ if (-not $NoServiceEnv) {
         BASH_ENV       = $envScript
         MSYSTEM        = $msystemValue
         CHERE_INVOKING = '1'
+        PROMPT_COMMAND = $promptCommand
     }
     foreach ($key in $managedEnv) {
         $wanted = [string]$desired[$key]
-        if ($currentEnv.Contains($key) -and [string]$currentEnv[$key] -eq $wanted) { continue }
-        Set-ServiceEnv $cli $key $wanted
+        $existingKey = Get-EnvMapKey $currentEnv $key
+        if ($existingKey -and [string]$currentEnv[$existingKey] -eq $wanted) { continue }
+        $targetKey = if ($existingKey) { $existingKey } else { $key }
+        Set-ServiceEnv $cli $targetKey $wanted
     }
 }
 
@@ -622,7 +674,7 @@ Write-Host "  plugin : $pluginPath"
 Write-Host "  bash   : $bash"
 Write-Host "  MSYSTEM: $msystemValue"
 if (-not $NoServiceEnv) {
-    Write-Host '  service environment: BASH_ENV, MSYSTEM, CHERE_INVOKING updated'
+    Write-Host '  service environment: BASH_ENV, MSYSTEM, CHERE_INVOKING, PROMPT_COMMAND updated'
 }
 Write-Host ''
 Write-Host 'Reload OpenCode Desktop (Ctrl+R) or restart it. Then run verify.ps1.'

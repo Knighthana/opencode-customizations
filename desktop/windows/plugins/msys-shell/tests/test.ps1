@@ -77,7 +77,7 @@ try {
 
     $state = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $configDir 'msys-shell.state.json'))
     Check 'state records previous shell' ($state['previous']['shell']['present'] -eq $true -and $state['previous']['shell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
-    Check 'state records absent service env' ($state['previous']['serviceEnv']['MSYSTEM']['present'] -eq $false -and $state['previous']['serviceEnv']['BASH_ENV']['present'] -eq $false -and $state['previous']['serviceEnv']['CHERE_INVOKING']['present'] -eq $false)
+    Check 'state records absent service env' ($state['previous']['serviceEnv']['MSYSTEM']['present'] -eq $false -and $state['previous']['serviceEnv']['BASH_ENV']['present'] -eq $false -and $state['previous']['serviceEnv']['CHERE_INVOKING']['present'] -eq $false -and $state['previous']['serviceEnv']['PROMPT_COMMAND']['present'] -eq $false)
 
     # 2. Reinstall is idempotent and preserves original snapshot and first backup.
     $backupBefore = Read-Utf8Text (Join-Path $configDir 'opencode.json.msys-shell.bak')
@@ -192,6 +192,134 @@ try {
         Pop-Location
     }
     Check 'relative API path is not misjudged as duplicate' ((Read-ConfigFrom $apiRelDir)['shell'] -eq $fakeBashNorm)
+
+    # 12. Helper check: Windows argument quoting for values with spaces/quotes.
+    $quoted = Join-WindowsArguments @('service', 'set', 'env', 'PROMPT_COMMAND', 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi')
+    Check 'Windows argument quoting wraps PROMPT_COMMAND' ($quoted -eq 'service set env PROMPT_COMMAND "if [ -f \"${BASH_ENV:-}\" ]; then . \"$BASH_ENV\"; fi"') $quoted
+
+    # 13. Service environment via a fake CLI: PROMPT_COMMAND is set, preserved
+    #     on reinstall, and restored on uninstall.
+    $serviceConfigDir = Join-Path $root 'config-service'
+    $fakeCliScript = Join-Path $root 'fake-cli.ps1'
+    $fakeCliCmd = Join-Path $root 'fake-cli.cmd'
+    $serviceEnvFile = Join-Path $root 'service-env.json'
+    $fakeCliCode = @'
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArgs)
+$ErrorActionPreference = 'Stop'
+$envFile = Join-Path (Split-Path -Parent $PSCommandPath) 'service-env.json'
+function Read-EnvMap {
+    $map = [ordered]@{}
+    if (Test-Path -LiteralPath $envFile) {
+        $text = [IO.File]::ReadAllText($envFile)
+        if ($text.Trim()) {
+            $obj = $text | ConvertFrom-Json
+            foreach ($prop in $obj.PSObject.Properties) { $map[[string]$prop.Name] = [string]$prop.Value }
+        }
+    }
+    return $map
+}
+function Save-EnvMap([object]$Map) {
+    $json = if ($Map.Count -eq 0) { '{}' } else { $Map | ConvertTo-Json -Depth 10 }
+    [IO.File]::WriteAllText($envFile, $json, (New-Object Text.UTF8Encoding($false)))
+}
+if ($CliArgs.Count -ge 3 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'get' -and $CliArgs[2] -eq 'env') {
+    $map = Read-EnvMap
+    if ($map.Count -eq 0) { Write-Output '{}' } else { $map | ConvertTo-Json -Depth 10 }
+    exit 0
+}
+if ($CliArgs.Count -ge 5 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'set' -and $CliArgs[2] -eq 'env') {
+    $map = Read-EnvMap
+    $name = $CliArgs[3]
+    $existing = $null
+    foreach ($key in @($map.Keys)) { if ([string]$key -ieq $name) { $existing = [string]$key } }
+    if ($existing) { $map[$existing] = [string]$CliArgs[4] } else { $map[$name] = [string]$CliArgs[4] }
+    Save-EnvMap $map
+    exit 0
+}
+if ($CliArgs.Count -ge 4 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'unset' -and $CliArgs[2] -eq 'env') {
+    $map = Read-EnvMap
+    $name = $CliArgs[3]
+    $existing = $null
+    foreach ($key in @($map.Keys)) { if ([string]$key -ieq $name) { $existing = [string]$key } }
+    if ($existing) { $map.Remove($existing) }
+    Save-EnvMap $map
+    exit 0
+}
+if ($CliArgs.Count -ge 3 -and $CliArgs[0] -eq 'api' -and $CliArgs[1] -eq 'get' -and $CliArgs[2] -eq '/api/config/shell') {
+    Write-Output '[]'
+    exit 0
+}
+Write-Output '[]'
+exit 0
+'@
+    Write-Utf8Text $fakeCliScript $fakeCliCode
+    Write-Utf8Text $fakeCliCmd "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0fake-cli.ps1`" %*`r`n"
+    $expectedPromptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
+    $previousTerminal = $env:OPENCODE_TERMINAL
+    $env:OPENCODE_TERMINAL = $null
+    try {
+        Write-Utf8Text $serviceEnvFile '{}'
+        & $install -ConfigDir $serviceConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
+        $serviceEnv = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'service install sets BASH_ENV' ($serviceEnv['BASH_ENV'] -eq ($pluginPath + '/bash-env.sh'))
+        Check 'service install sets MSYSTEM and CHERE_INVOKING' ($serviceEnv['MSYSTEM'] -eq 'UCRT64' -and $serviceEnv['CHERE_INVOKING'] -eq '1')
+        Check 'service install sets PROMPT_COMMAND' ([string]$serviceEnv['PROMPT_COMMAND'] -eq $expectedPromptCommand) ([string]$serviceEnv['PROMPT_COMMAND'])
+
+        & $install -ConfigDir $serviceConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
+        $serviceEnvAgain = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'reinstall keeps PROMPT_COMMAND unchanged' ([string]$serviceEnvAgain['PROMPT_COMMAND'] -eq $expectedPromptCommand -and @($serviceEnvAgain.Keys).Count -eq 4)
+
+        & $install -ConfigDir $serviceConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
+        $serviceEnvRolled = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'service uninstall removes all managed env' (-not $serviceEnvRolled.Contains('PROMPT_COMMAND') -and -not $serviceEnvRolled.Contains('BASH_ENV') -and -not $serviceEnvRolled.Contains('MSYSTEM') -and -not $serviceEnvRolled.Contains('CHERE_INVOKING'))
+
+        # An existing PROMPT_COMMAND override is replaced and restored verbatim.
+        $customPrompt = 'echo custom-prompt'
+        Write-Utf8Text $serviceEnvFile ([ordered]@{ PROMPT_COMMAND = $customPrompt } | ConvertTo-Json)
+        $restoreConfigDir = Join-Path $root 'config-service-restore'
+        & $install -ConfigDir $restoreConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
+        $serviceEnvCustom = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'install replaces existing PROMPT_COMMAND with prompt hook' ([string]$serviceEnvCustom['PROMPT_COMMAND'] -eq $expectedPromptCommand) ([string]$serviceEnvCustom['PROMPT_COMMAND'])
+        & $install -ConfigDir $restoreConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
+        $serviceEnvRestored = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'uninstall restores previous PROMPT_COMMAND verbatim' ($serviceEnvRestored['PROMPT_COMMAND'] -eq $customPrompt) ([string]$serviceEnvRestored['PROMPT_COMMAND'])
+
+        # Legacy state from the earlier PATH-based installer: reinstall removes
+        # the stale service PATH override and drops PATH from rollback state.
+        $legacyConfigDir = Join-Path $root 'config-service-legacy'
+        New-Item -ItemType Directory -Force -Path $legacyConfigDir | Out-Null
+        $legacyState = [ordered]@{
+            version  = 1
+            plugin   = $pluginPath
+            bash     = $fakeBashNorm
+            msystem  = 'UCRT64'
+            envScript = $pluginPath + '/bash-env.sh'
+            previous = [ordered]@{
+                shell      = [ordered]@{ present = $false; value = $null }
+                serviceEnv = [ordered]@{
+                    BASH_ENV       = [ordered]@{ present = $false; value = $null }
+                    MSYSTEM        = [ordered]@{ present = $false; value = $null }
+                    CHERE_INVOKING = [ordered]@{ present = $false; value = $null }
+                    PATH           = [ordered]@{ present = $false; value = $null }
+                }
+            }
+        }
+        Write-Utf8Text (Join-Path $legacyConfigDir 'msys-shell.state.json') ($legacyState | ConvertTo-Json -Depth 20)
+        $stalePath = 'C:\msys64\ucrt64\bin;C:\msys64\usr\bin;C:\Windows'
+        Write-Utf8Text $serviceEnvFile ([ordered]@{ PATH = $stalePath; BASH_ENV = 'old'; MSYSTEM = 'UCRT64'; CHERE_INVOKING = '1' } | ConvertTo-Json)
+        & $install -ConfigDir $legacyConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
+        $legacyEnv = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        $legacyStateAfter = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $legacyConfigDir 'msys-shell.state.json'))
+        Check 'legacy PATH override is removed on reinstall' (-not $legacyEnv.Contains('PATH')) ([string]$legacyEnv['PATH'])
+        Check 'legacy reinstall sets PROMPT_COMMAND' ([string]$legacyEnv['PROMPT_COMMAND'] -eq $expectedPromptCommand)
+        Check 'legacy rollback state drops PATH record' (-not $legacyStateAfter['previous']['serviceEnv'].Contains('PATH'))
+        & $install -ConfigDir $legacyConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
+        $legacyEnvRolled = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
+        Check 'legacy uninstall removes remaining managed env' (@($legacyEnvRolled.Keys).Count -eq 0)
+    }
+    finally {
+        $env:OPENCODE_TERMINAL = $previousTerminal
+    }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

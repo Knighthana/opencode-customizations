@@ -28,7 +28,19 @@ $rules = @(
   },
   @{
     Name    = "credential"
-    Pattern = '(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,})'
+    Pattern = '(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|unl_[A-Za-z0-9_-]{16,}|ssh-(?:rsa|ed25519) [A-Za-z0-9+/=]{20,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY)'
+  },
+  @{
+    Name    = "machine-specific MSYS2 path"
+    Pattern = '[A-Za-z]:[\\/]Tools[\\/]msys64'
+  },
+  @{
+    Name    = "computer name"
+    Pattern = '(?-i:DESKTOP-[A-Z0-9]{5,})'
+  },
+  @{
+    Name    = "personal email"
+    Pattern = '[A-Za-z0-9._%+-]+@(?:outlook|gmail|hotmail|live|yahoo|qq|163|126|icloud)\.[A-Za-z]{2,}'
   }
 )
 

@@ -177,3 +177,47 @@ function Get-FileIdentity([string]$Path, [string]$BaseDirectory = '') {
   }
   catch { return $null }
 }
+
+# Case-insensitive lookup for environment maps from `opencode service get env`
+# (Windows environment variable names are case-insensitive).
+function Get-EnvMapKey([object]$Map, [string]$Name) {
+  if ($null -eq $Map -or -not ($Map -is [System.Collections.IDictionary])) { return $null }
+  foreach ($key in $Map.Keys) {
+    if ([string]$key -ieq $Name) { return [string]$key }
+  }
+  return $null
+}
+
+# Quotes one argument for the Windows command line (CommandLineToArgvW /
+# MSVCRT rules), including trailing backslashes before the closing quote.
+function ConvertTo-WindowsArgument([string]$Value) {
+  if ($null -eq $Value) { return '""' }
+  if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
+  $builder = New-Object System.Text.StringBuilder
+  [void]$builder.Append([char]'"')
+  $backslashes = 0
+  foreach ($ch in $Value.ToCharArray()) {
+    if ($ch -eq '\') { $backslashes++; continue }
+    if ($ch -eq '"') {
+      if ($backslashes -gt 0) { [void]$builder.Append([char]'\', $backslashes * 2 + 1) }
+      else { [void]$builder.Append([char]'\') }
+      [void]$builder.Append([char]'"')
+      $backslashes = 0
+      continue
+    }
+    if ($backslashes -gt 0) { [void]$builder.Append([char]'\', $backslashes); $backslashes = 0 }
+    [void]$builder.Append($ch)
+  }
+  if ($backslashes -gt 0) { [void]$builder.Append([char]'\', $backslashes * 2) }
+  [void]$builder.Append([char]'"')
+  return $builder.ToString()
+}
+
+# Joins arguments into one Windows process command line string.
+function Join-WindowsArguments([string[]]$Arguments) {
+  $quoted = @()
+  foreach ($argument in @($Arguments)) {
+    $quoted += (ConvertTo-WindowsArgument ([string]$argument))
+  }
+  return ($quoted -join ' ')
+}

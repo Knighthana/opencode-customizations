@@ -1,5 +1,17 @@
 # Changelog
 
+## 仓库维护 — 2026-12-26（公开仓库扫描）
+
+- 扩展 `tools/check-public.ps1`：在私有语境、用户目录路径和常见 token 之外，新增机器特定 MSYS2 路径、大写计算机名、常见个人邮箱后缀，以及 `unl_` / SSH 公钥 / AWS key / 私钥块等凭据模式。
+- 清理 `msys-shell` 文档与测试中的本机 MSYS2 路径示例，改用 `<msys2>` 占位或标准 `C:\msys64` 示例；115 个跟踪文本文件扫描通过。
+
+## msys-shell — 2026-12-26（内置终端：PROMPT_COMMAND 补齐 PATH）
+
+- 2.6.7 复现内置持久终端仍找不到 `git`：`opencode-pty` 通过 `persistentPty.create` 启动配置的 MSYS2 `bash.exe`（没有 `-l`，2.6.7 实测命令为 `<msys2>/usr/bin/bash.exe`），是交互式非登录 bash，不读 `/etc/profile` 且忽略 `BASH_ENV`，只读 `/etc/bash.bashrc` 设置提示符（所以仍显示 `UCRT64`）。`opencode-pty` 在 Windows 上从系统/用户注册表重建基础环境，注册表 `Path` 会覆盖服务环境 `PATH`（之前把 MSYS2 bin 前置到服务 `PATH` 的方案对内置终端无效，只对 `/api/pty` 的登录 shell 路径有效）。对照 2.6.7 源码：`packages/server/src/handlers/pty.ts` 会为登录 shell 追加 `-l`，`persistent-pty.ts` 不追加。
+- `install.ps1` 改为管理服务环境 `PROMPT_COMMAND='if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'`：bash 在首个提示符前执行并 source `bash-env.sh`，复用其逻辑把 MSYS2 工具链目录前置到 `PATH`；`PROMPT_COMMAND` 不在注册表中，可穿过 `opencode-pty` 的环境合并。不修改 MSYS2 安装目录、用户 rc/profile 或系统/用户级环境变量。卸载恢复原值；旧版试验留下的服务 `PATH` 覆盖会在重装时清理并不再受管。
+- 修复 `install.ps1` 调用 `opencode-cli.exe` 的参数拼接：原来 `Start-Process -ArgumentList` 直接传数组，含空格/引号的 `PROMPT_COMMAND` 会被拆成多个参数；现在按 Windows 命令行规则引用每个参数。
+- `verify.ps1` 改为检查服务 `PROMPT_COMMAND`；`tests/test.ps1` 增加参数引用、假 CLI 服务环境写入/重装/卸载恢复、已有 `PROMPT_COMMAND` 覆盖原样恢复、旧版 `PATH` 状态迁移共 41 项通过；用 `persistentPty.create` 复现并验证 `PROMPT_COMMAND` source `bash-env.sh` 后 `git` 可用。
+
 ## Desktop 2.6.7 — 2026-12-26（合并远端 2.6.7 修正）
 
 - 在 OpenCode Desktop 2.6.7（CLI 2.6.7，Windows）上完成从 2.6.1 的直接升级复核：contract 升到 1.23（只增加 Audio/Video 相关成员，1.21 manifest 无需修改），4 个窗口插件仍显示 On，服务端 6 个插件加载；`opencode-lsp` 的 `lsp.servers` 等工具可用、`lsp` tests 5 通过 / 1 跳过，`msys-shell` tests 29 通过且 agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc，`session-directory` 原生目录选择器可用，`session-overview` 任务全览对话框可用。

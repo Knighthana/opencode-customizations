@@ -7,7 +7,8 @@
 - agent 的 shell 命令在 MSYS2 bash 里执行，并使用所选 `MSYSTEM` 的工具链（默认 UCRT64）。
 - 给模型提示当前 shell 是 bash，应使用 POSIX/bash 语法；需要 Windows 原生工具时仍可在 bash 里调用 `reg.exe`、`sc.exe`、`powershell.exe` 等。
 - Desktop 2.6.3+ 把内置持久终端也切到配置的 MSYS2 bash；2.6.1 的持久终端处理器尚未读取全局 `shell`（上游 2.6.3 修复），2.6.1 上只保证 agent shell 与命令插值走 MSYS2。
-- 不改 `app.asar`，不写系统或用户级环境变量，也没有常驻守护进程或端口。
+- Desktop 2.6.7 的内置持久终端由 `opencode-pty` 直接启动配置的 `bash.exe`（不带 `-l`，与 `/api/pty` 路径不同），是交互式非登录 bash：不读 `/etc/profile`，也忽略 `BASH_ENV`；而且 `opencode-pty` 在 Windows 上会从系统/用户注册表重建基础环境，注册表 `Path` 会覆盖服务环境 `PATH`。所以安装器把 `PROMPT_COMMAND` 写进 OpenCode 后台服务环境：`if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi`。bash 在首个提示符前执行它，复用 `bash-env.sh` 补齐 MSYS2 工具链 PATH，`git`、`gcc` 等直接可用；不修改 MSYS2 安装目录、用户 rc/profile 或系统/用户级环境变量。
+- 不改 `app.asar`，不写系统或用户级环境变量，也不修改 MSYS2 或用户 rc/profile，没有常驻守护进程或端口。服务 `PATH` 不会由插件管理（旧版安装器写入过的 `PATH` 会在重装时清理并恢复）；`shell` 与服务环境 `BASH_ENV`、`MSYSTEM`、`CHERE_INVOKING`、`PROMPT_COMMAND` 都在 `msys-shell.state.json` 记录原值，卸载时恢复。
 
 ## 要求
 
@@ -87,11 +88,11 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1
 powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 ```
 
-`verify.ps1` 检查安装状态、插件加载、服务环境以及候选/去重/hook 保护结构；`tests/test.ps1` 在临时配置目录里测试安装、重复安装、回滚、有序候选列表、无效显式列表失败、真实文件身份去重和 API 发现项复用，不会碰真实配置或后台服务。
+`verify.ps1` 检查安装状态、插件加载、服务环境（含 `PROMPT_COMMAND`）以及候选/去重/hook 保护结构；`tests/test.ps1` 在临时配置目录里测试安装、重复安装、回滚、有序候选列表、无效显式列表失败、真实文件身份去重、API 发现项复用、假 CLI 服务环境写入/恢复和旧版 `PATH` 覆盖清理，不会碰真实配置或后台服务。
 
 ## 限制
 
 - 仅面向 Windows + MSYS2。插件接口在 Desktop 升级后若发生变化，可能需要更新插件；`verify.ps1` 会检查插件加载状态。即使插件失效，bash 仍可通过已写入的配置和服务环境运行。
-- agent shell 遵循全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。Desktop 2.6.3+ 的内置持久终端也遵循同一配置；2.6.1 的持久终端仍使用上游默认回退，不读取配置的 `shell`。已在 OpenCode Desktop 2.6.7 上复核插件加载、`verify.ps1 -Deep` 与 agent shell（MSYS2 bash 5.3.20 / UCRT64 / gcc）；内置持久终端未在 2.6.7 上单独做界面实测。
-- agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；2.6.3+ 内置交互式终端的 PATH 和提示符由 MSYS2 自己的 profile 初始化。
+- agent shell 遵循全局 `shell` 配置：在设置里把「终端 Shell」改成其他项或“自动（默认）”后，插件不再强制把 agent shell 切回 MSYS2 bash；重新运行 `install.ps1` 可恢复 MSYS2 选择。Desktop 2.6.3+ 的内置持久终端也遵循同一配置；2.6.1 的持久终端仍使用上游默认回退，不读取配置的 `shell`。已在 OpenCode Desktop 2.6.7 上复核插件加载、`verify.ps1 -Deep` 与 agent shell（MSYS2 bash 5.3.20 / UCRT64 / gcc），并复现内置持久终端的非登录 bash 环境（`PROMPT_COMMAND` 在首个提示符前补齐 PATH）。
+- agent 执行的是非交互 bash，会自动补齐 MSYS2 工具链路径；2.6.3+ 内置交互式终端的 PATH 由服务环境 `PROMPT_COMMAND` 在首个提示符前 source `bash-env.sh` 补齐，提示符由 MSYS2 自己的 `/etc/bash.bashrc` 初始化。不依赖 `/etc/profile` 或 `BASH_ENV`：2.6.7 的 `opencode-pty` 启动持久终端时不带 `-l`，交互式非登录 shell 不读 `/etc/profile` 且忽略 `BASH_ENV`。
 - 修改仓库位置后需要重新运行 `install.ps1`，因为配置里记录的是绝对路径；`verify.ps1` 会指出失效路径。

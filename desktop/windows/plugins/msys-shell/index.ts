@@ -4,8 +4,10 @@
  * Forces the agent's shell tool to run through MSYS2 bash with the configured
  * MSYSTEM toolchain on PATH, without relying on the background service's
  * inherited PATH. The installer also sets the global `shell` setting for the
- * built-in terminal and the service's BASH_ENV/MSYSTEM/CHERE_INVOKING so the
- * setup keeps working even if this plugin fails to load after an update.
+ * built-in terminal and the service's BASH_ENV/MSYSTEM/CHERE_INVOKING/PATH
+ * (the built-in terminal is an interactive non-login bash, so PATH must be in
+ * the service environment) so the setup keeps working even if this plugin
+ * fails to load after an update.
  *
  * Options (from the `plugins` entry in opencode.json):
  *   bash       absolute path to <msys2>/usr/bin/bash.exe

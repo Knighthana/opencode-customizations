@@ -44,11 +44,11 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | `ctx.shell.hook("create.before")` | 插件 API | 中 | `verify.ps1` 检查服务端是否加载 `msys-shell` |
 | `ctx.tool.transform` 更新 `shell` 工具说明 | 插件 API | 低（尽力而为） | 插件内 try/catch，失败不影响 shell hook |
 | `/api/config/shell`（经 `opencode-cli.exe api get`） | OpenCode 服务端 HTTP API | 中 | 安装脚本读取发现结果做真实文件身份去重；接口不可用时跳过视觉去重 |
-| 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境 |
-| MSYS2 `/etc/profile` + `CHERE_INVOKING` | MSYS2 行为 | 低 | 内置终端由配置 `shell` 启动；非交互 shell 由插件和 `BASH_ENV` 兜底 |
+| 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境（含 `PROMPT_COMMAND`） |
+| `persistentPty.create` + `opencode-pty` 环境重建 | OpenCode Desktop / MSYS2 行为 | 中 | 2.6.7 实测 `/api/pty` 会给登录 shell 追加 `-l`，但内置终端走的 `persistentPty.create` 不追加；`opencode-pty` 从系统/用户注册表重建环境，注册表 `Path` 覆盖服务 `PATH`。交互式非登录 bash 不读 `/etc/profile` 且忽略 `BASH_ENV`，安装器用服务环境 `PROMPT_COMMAND` 在首个提示符前 source `bash-env.sh`，`verify.ps1` 检查 `PROMPT_COMMAND` |
 
 即使插件因为接口变化加载失败，安装脚本写入的全局 `shell` 和后台服务
-`BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` 仍然让 bash 可运行；`verify.ps1`
+`BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` / `PROMPT_COMMAND` 仍然让 bash 可运行；`verify.ps1`
 的 `Server lists msys-shell` 会失败并提示需要更新插件。
 
 ## 验证记录
