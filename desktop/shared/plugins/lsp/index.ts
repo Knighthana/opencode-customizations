@@ -19,7 +19,9 @@ import { findRoot, findRootMarker, findServerFor, findTypeScriptTsserver, langua
 import type { Diagnostic, PluginOptions, ResolvedServer } from "./lib/types"
 
 type ToolResult = { content: Array<{ type: "text"; text: string }>; metadata?: Record<string, unknown> }
-type Instance = { client: LspClient; command: string[]; server: ResolvedServer; root: string }
+let instanceGeneration = 0
+
+type Instance = { client: LspClient; command: string[]; server: ResolvedServer; root: string; generation: number }
 
 type Ctx = any
 
@@ -282,13 +284,17 @@ export default Plugin.define({
         const client = new LspClient(server.id, root, resolved.command, {
           timeout: config.timeout,
           startTimeout: config.startTimeout,
+          coldTimeout: config.coldTimeout,
           settleMs: config.settleMs,
           initialization,
           env: { ...server.config.env, ...resolved.env },
           debug: options.debug === true,
         })
+        const instance = { client, command: resolved.command, server, root, generation: ++instanceGeneration }
+        client.onExit = () => {
+          if (instances.get(key) === instance) instances.delete(key)
+        }
         await client.start()
-        const instance = { client, command: resolved.command, server, root }
         instances.set(key, instance)
         starting.delete(key)
         return instance
@@ -408,6 +414,7 @@ export default Plugin.define({
                 bootstrapTypeScript: options.bootstrapTypeScript !== false,
                 timeout: config.timeout,
                 startTimeout: config.startTimeout,
+                coldTimeout: config.coldTimeout,
                 settleMs: config.settleMs,
                 servers: Object.fromEntries(
                   [...config.servers.entries()].map(([id, server]) => [
@@ -729,18 +736,12 @@ export default Plugin.define({
               let instance = instances.get(key)
 
               if (!instance) {
-                // Give an already-installed server a short chance to start, but
-                // never make an edit wait for a first-time npm download.
-                const starting = instanceFor(path).catch(() => undefined)
-                instance = await Promise.race([
-                  starting,
-                  new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 4000)),
-                ])
+                // The client handles cold starts internally: wait for the
+                // authoritative result rather than racing a fixed timeout.
+                instance = await instanceFor(path)
               }
 
-              if (!instance) continue
-
-              const result = await diagnose(instance, path, "warning", 20, Math.min(config.timeout, 3000))
+              const result = await diagnose(instance, path, "warning", 20, config.timeout)
               if (result.count > 0) {
                 const display = relative(workspace, path).split(sep).join("/") || path
                 blocks.push(`<lsp-diagnostics file="${display}">\n${result.text}\n</lsp-diagnostics>`)

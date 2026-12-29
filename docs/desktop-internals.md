@@ -157,6 +157,20 @@ $env:BUN_BE_BUN = "1"
   （`textDocument/diagnostic`，如果服务器声明了 `diagnosticProvider`）。
 - Windows 服务器的诊断 URI 可能把盘符小写化；客户端用文件路径归一化后匹配缓存，
   不能直接按 URI 字符串比较。
+- 每个 `server id + 工作区根` 实例记录服务器 PID 和 generation；新 spawn 的进程
+  标记为 cold，直到当前进程代际产出第一份权威诊断才变为 warm。进程退出时按代际
+  从缓存移除实例，下次请求自动启动新进程并重新进入 cold。
+- 冷启动诊断不能把空结果直接当作“无诊断”：TypeScript 实测 initialize 约 35s、
+  didOpen 到 publishDiagnostics 约 19s，但 warm 请求可在毫秒级返回。插件跟踪
+  `window/workDoneProgress` / `$/progress` 的 begin/end，在 progress 结束后的
+  `publishDiagnostics` 才算权威；没有 progress 的 push 服务器如果冷启动首次发布为空，
+  会先发 `textDocument/documentSymbol` barrier，再发一次同内容 `didChange` 强制重新
+  发布，收到对应版本的发布后才确认结果。pull 诊断的 `textDocument/diagnostic`
+  返回也区分 `full` / `unchanged`；超时/未就绪抛 `LspNotReadyError`，不折叠成空数组。
+- 冷启动首次初始化沿用 `startTimeout`（默认 60000），冷启动后的首次请求（权威
+  诊断以及 hover/definition/references 等非诊断请求）用 `coldTimeout`（默认等于
+  `startTimeout`）；warm 请求仍用 `timeout`（默认 8000，调大全局 `timeout` 不是
+  冷启动修复方式）。
 - 服务器请求 `workspace/configuration`、`workspace/workspaceFolders`、
   `client/registerCapability`、`workspace/applyEdit` 等会得到合理响应；
   `workspace/applyEdit` 一律返回 `{ applied: false }`，插件不会偷偷改文件。

@@ -1,5 +1,13 @@
 # Changelog
 
+## opencode-lsp — 2026-12-28（冷启动假阴性修复）
+
+- 修复 `LspClient.diagnosticsFor()` 把冷启动超时/未就绪折叠成 `[]` 而返回 `No diagnostics.` 的假阴性：区分权威诊断、暂态空发布和未就绪（超时抛 `LspNotReadyError`）。
+- 记录服务器 PID / 实例 generation，进程退出按代际移除缓存并让下次请求重新启动冷进程；新增 `isCold` 状态。
+- 跟踪 `window/workDoneProgress` / `$/progress`，progress 结束后的发布才作为权威结果；没有 progress 的 push 服务器冷启动空发布时用 `documentSymbol` barrier + 同内容 `didChange` 重新校验。
+- 自动诊断 hook 移除 4 秒 race 与 3 秒超时截断，首次编辑在插件内部等待冷启动完成并附加诊断；warm 请求仍使用原 `timeout`（默认 8000），新增独立 `coldTimeout`（默认等于 `startTimeout`），不改全局 timeout；hover/definition/references 等冷启动非诊断请求同样使用冷启动预算。
+- 测试补充 PID/冷热、progress 暂态空诊断、空发布重校验、冷启动非诊断请求预算、pull 诊断与超时、冷启动超时拒绝、服务器退出拒绝等待等场景；真实 TS/JSON 集成测试移除空结果重试掩盖，断言首次权威诊断。
+
 ## 仓库维护 — 2026-12-26（公开仓库扫描）
 
 - 扩展 `tools/check-public.ps1`：在私有语境、用户目录路径和常见 token 之外，新增机器特定 MSYS2 路径、大写计算机名、常见个人邮箱后缀，以及 `unl_` / SSH 公钥 / AWS key / 私钥块等凭据模式。

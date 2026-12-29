@@ -37,6 +37,7 @@ powershell -File .\desktop\shared\plugins\lsp\tests\run.ps1 -SkipIntegration
 | `config` | V1/V2 的 `lsp: true/false/{}`、单服务器 `disabled`、插件 `options.servers/disabled`、扩展名继承 |
 | `registry` | 扩展名到服务器、root marker、`languageId` 解析 |
 | `client` | fake server 生命周期；initialize/initialized/didOpen/didChange/shutdown/exit；服务端 `workspace/configuration`、`workspace/workspaceFolders`、`client/registerCapability`、`workspace/applyEdit` 的响应；Windows 盘符大小写 URI 归一化 |
+| `cold start` | 进程 PID/冷热状态；`$/progress` 期间忽略暂态空诊断；无 progress 的空发布经 documentSymbol barrier + 同内容 didChange 重新校验；非诊断请求也走冷启动预算；pull `full` 与 pull 超时；冷启动超时抛 `LspNotReadyError` 而不是返回空；服务器退出拒绝等待中的请求 |
 | `integration: typescript` | 真实 `typescript-language-server` 的 TS2322 诊断、hover、definition、references、document symbols、rename |
 | `integration: json` | 真实 `vscode-json-language-server` 的 trailing comma 诊断 |
 

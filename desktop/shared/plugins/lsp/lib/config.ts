@@ -288,6 +288,8 @@ export function resolveConfig(directory: string, options: PluginOptions = {}): R
     servers.delete(id)
   }
 
+  const startTimeout = Number.isFinite(options.startTimeout) ? Math.max(1000, options.startTimeout!) : 60000
+
   return {
     enabled,
     diagnostics: options.diagnostics !== false,
@@ -295,7 +297,8 @@ export function resolveConfig(directory: string, options: PluginOptions = {}): R
     allowProjectConfig,
     settleMs: Number.isFinite(options.settleMs) ? Math.max(0, options.settleMs!) : 400,
     timeout: Number.isFinite(options.timeout) ? Math.max(1000, options.timeout!) : 8000,
-    startTimeout: Number.isFinite(options.startTimeout) ? Math.max(1000, options.startTimeout!) : 60000,
+    startTimeout,
+    coldTimeout: Number.isFinite(options.coldTimeout) ? Math.max(1000, options.coldTimeout!) : startTimeout,
     servers,
   }
 }

@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { LspClient } from "../lib/client"
+import { LspClient, LspNotReadyError } from "../lib/client"
 import { resolveConfig } from "../lib/config"
 import { BUILTIN_SERVERS, findRoot, findRootMarker, findServerFor, findTypeScriptTsserver, languageIdFor, resolveServerCommand } from "../lib/servers"
 import type { ResolvedServer } from "../lib/types"
@@ -173,8 +173,13 @@ async function testConfig() {
     let config = resolveConfig(dir)
     assert(!config.enabled, "LSP must be disabled by default")
 
-    config = resolveConfig(dir, { enabled: true })
+    config = resolveConfig(dir)
+    assertEqual(config.coldTimeout, config.startTimeout, "coldTimeout defaults to startTimeout")
+
+    config = resolveConfig(dir, { enabled: true, timeout: 4321, coldTimeout: 1234 })
     assert(config.enabled, "plugin option enabled:true must enable the plugin")
+    assertEqual(config.timeout, 4321, "warm timeout option")
+    assertEqual(config.coldTimeout, 1234, "cold timeout option")
 
     writeGlobal(true)
     config = resolveConfig(dir)
@@ -269,12 +274,15 @@ async function testFakeServer() {
 
   try {
     await client.start()
+    assert(typeof client.pid === "number" && client.pid > 0, "client exposes the spawned server PID")
+    assert(client.isCold, "a new server process starts cold")
     await delay(200)
 
     const opened = await client.diagnosticsFor(file, "typescript")
     assertEqual(opened.length, 1, "fake server diagnostic count")
     assertEqual(opened[0].message, "opened", "fake server diagnostic message")
     assertEqual(opened[0].severity, 1, "fake server diagnostic severity")
+    assert(!client.isCold, "authoritative diagnostics warm the server process")
 
     writeFileSync(file, "const a = 2\n")
     const changed = await client.diagnosticsFor(file, "typescript")
@@ -361,6 +369,196 @@ async function testFakeServer() {
   }
 }
 
+function fakeClient(dir: string, mode: string, options: Partial<ConstructorParameters<typeof LspClient>[3]> = {}, extraEnv: Record<string, string> = {}) {
+  const serverPath = fileURLToPath(new URL("./fixtures/fake-lsp-server.mjs", import.meta.url))
+  return new LspClient(mode, dir, [process.execPath, serverPath], {
+    timeout: 200,
+    startTimeout: 10000,
+    coldTimeout: 5000,
+    settleMs: 20,
+    ...options,
+    env: {
+      BUN_BE_BUN: "1",
+      FAKE_LSP_ROOT: dir,
+      FAKE_LSP_ROOT_URI: pathToUri(dir),
+      FAKE_LSP_MODE: mode,
+      ...extraEnv,
+    },
+  })
+}
+
+async function testColdProgress() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-progress-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a: number = 'x'\n")
+  const client = fakeClient(dir, "progress")
+
+  try {
+    await client.start()
+    const diagnostics = await client.diagnosticsFor(file, "typescript")
+    assertEqual(diagnostics.length, 1, "progress cold start diagnostic count")
+    assertEqual(diagnostics[0]?.message, "after-progress", "cold start must ignore provisional empty diagnostics")
+    assert(!client.isCold, "progress-authoritative result warms the process")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdEmptyRevalidated() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-revalidate-"))
+  const logPath = join(dir, "fake-lsp.log")
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a: number = 'x'\n")
+  const client = fakeClient(dir, "empty-first", {}, { FAKE_LSP_LOG: logPath })
+
+  try {
+    await client.start()
+    const diagnostics = await client.diagnosticsFor(file, "typescript")
+    assertEqual(diagnostics[0]?.message, "after-revalidate", "empty cold publish must wait for revalidation")
+    assert(!client.isCold, "revalidated diagnostics warm the process")
+
+    const messages = readLogEntries(logPath)
+      .filter((entry) => entry.direction === "client->server")
+      .map((entry) => entry.message)
+    assert(messages.some((message) => message.method === "textDocument/documentSymbol"), "cold gate uses a document barrier")
+    const didChange = messages.filter((message) => message.method === "textDocument/didChange")
+    assertEqual(didChange.length, 1, "cold gate sends one forced didChange")
+    assertEqual(didChange[0].params.textDocument.version, 2, "forced didChange bumps the document version")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdCleanRevalidated() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-clean-"))
+  const logPath = join(dir, "fake-lsp.log")
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a = 1\n")
+  const client = fakeClient(dir, "empty-always", {}, { FAKE_LSP_LOG: logPath })
+
+  try {
+    await client.start()
+    const diagnostics = await client.diagnosticsFor(file, "typescript")
+    assertEqual(diagnostics.length, 0, "authoritative clean result")
+    assert(!client.isCold, "authoritative clean result warms the process")
+
+    const messages = readLogEntries(logPath)
+      .filter((entry) => entry.direction === "client->server")
+      .map((entry) => entry.message)
+    assert(messages.some((message) => message.method === "textDocument/didChange"), "clean cold result is revalidated before returning")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdRequestBudget() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-request-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a = 1\n")
+  const client = fakeClient(dir, "slow-hover", { timeout: 100, coldTimeout: 5000 })
+
+  try {
+    await client.start()
+    const started = Date.now()
+    const hover = await client.hover(file, "typescript", 0, 0)
+    assert(JSON.stringify(hover).includes("fake hover"), "cold hover result")
+    assert(Date.now() - started >= 250, "cold hover must use the cold budget, not the warm timeout")
+    assert(client.isCold, "hover alone must not mark diagnostics as authoritative")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdPullDiagnostics() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-pull-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a = 1\n")
+  const client = fakeClient(dir, "pull", { timeout: 100, coldTimeout: 5000 })
+
+  try {
+    await client.start()
+    const diagnostics = await client.diagnosticsFor(file, "typescript")
+    assertEqual(diagnostics[0]?.message, "pull-result", "pull diagnostics result")
+    assert(!client.isCold, "authoritative pull diagnostics warm the process")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdPullTimeoutRejects() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-pull-timeout-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a = 1\n")
+  const client = fakeClient(dir, "pull-silent", { timeout: 100, coldTimeout: 400 })
+
+  try {
+    await client.start()
+    let error: unknown
+    try {
+      await client.diagnosticsFor(file, "typescript")
+    } catch (caught) {
+      error = caught
+    }
+    assert(error instanceof LspNotReadyError, "pull timeout must reject with LspNotReadyError")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testColdTimeoutRejects() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-timeout-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a: number = 'x'\n")
+  const client = fakeClient(dir, "silent", { timeout: 100, coldTimeout: 400 })
+
+  try {
+    await client.start()
+    let error: unknown
+    try {
+      await client.diagnosticsFor(file, "typescript")
+    } catch (caught) {
+      error = caught
+    }
+    assert(error instanceof LspNotReadyError, "cold timeout must reject with LspNotReadyError instead of returning clean")
+    assert(/not ready/i.test(error.message), `unexpected timeout message: ${error.message}`)
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+async function testServerExitRejects() {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-lsp-exit-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "const a: number = 'x'\n")
+  const client = fakeClient(dir, "exit-on-open", { timeout: 5000, coldTimeout: 5000 })
+  let exitCalls = 0
+  client.onExit = () => {
+    exitCalls++
+  }
+
+  try {
+    await client.start()
+    let error: unknown
+    try {
+      await client.diagnosticsFor(file, "typescript")
+    } catch (caught) {
+      error = caught
+    }
+    assert(error instanceof Error && /exited/i.test(error.message), "server exit must reject a pending diagnostics wait")
+    assertEqual(exitCalls, 1, "onExit fires once when the server exits")
+  } finally {
+    await client.dispose().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 async function testTypeScriptIntegration() {
   if (process.env.LSP_SKIP_INTEGRATION === "1") {
     throw new SkipError("LSP_SKIP_INTEGRATION=1")
@@ -377,6 +575,7 @@ async function testTypeScriptIntegration() {
   const client = new LspClient("typescript", root, resolved.command, {
     timeout: 30000,
     startTimeout: 90000,
+    coldTimeout: 90000,
     settleMs: 1500,
     initialization: { tsserver: { path: tsserver } },
     env: resolved.env,
@@ -387,11 +586,9 @@ async function testTypeScriptIntegration() {
     await client.start()
 
     const errorFile = join(root, "error.ts")
-    let diagnostics = await client.diagnosticsFor(errorFile, "typescript")
-    for (let attempt = 0; attempt < 3 && diagnostics.length === 0; attempt++) {
-      await delay(500)
-      diagnostics = await client.diagnosticsFor(errorFile, "typescript")
-    }
+    // The first call on a fresh process must wait for authoritative diagnostics;
+    // no retry loop masking a cold-start false clean.
+    const diagnostics = await client.diagnosticsFor(errorFile, "typescript")
     assert(diagnostics.length > 0, "expected a TypeScript diagnostic in error.ts")
     assert(
       diagnostics.some((diagnostic) => diagnostic.code === 2322 || /not assignable/i.test(diagnostic.message)),
@@ -445,17 +642,14 @@ async function testJsonIntegration() {
   const client = new LspClient("json", root, resolved.command, {
     timeout: 20000,
     startTimeout: 90000,
+    coldTimeout: 90000,
     settleMs: 600,
     env: resolved.env,
   })
 
   try {
     await client.start()
-    let diagnostics = await client.diagnosticsFor(file, "json")
-    for (let attempt = 0; attempt < 3 && diagnostics.length === 0; attempt++) {
-      await delay(500)
-      diagnostics = await client.diagnosticsFor(file, "json")
-    }
+    const diagnostics = await client.diagnosticsFor(file, "json")
     assert(diagnostics.length > 0, "expected a JSON diagnostic for a trailing comma")
     assert(
       diagnostics.some((diagnostic) => diagnostic.code === 519 || /trailing comma/i.test(diagnostic.message)),
@@ -474,6 +668,14 @@ async function main() {
   await test("config: v1/v2 lsp field and plugin options", testConfig)
   await test("registry: extension, root, and language id resolution", testServerRegistry)
   await test("client: fake server lifecycle and server requests", testFakeServer)
+  await test("client: cold progress gate ignores provisional empty diagnostics", testColdProgress)
+  await test("client: cold no-progress empty publish is revalidated", testColdEmptyRevalidated)
+  await test("client: cold authoritative clean result is revalidated", testColdCleanRevalidated)
+  await test("client: cold non-diagnostic request uses cold budget", testColdRequestBudget)
+  await test("client: cold pull diagnostics", testColdPullDiagnostics)
+  await test("client: cold pull timeout rejects instead of returning clean", testColdPullTimeoutRejects)
+  await test("client: cold timeout rejects instead of returning clean", testColdTimeoutRejects)
+  await test("client: server exit rejects pending diagnostics", testServerExitRejects)
   await test("integration: real typescript-language-server", testTypeScriptIntegration)
   await test("integration: real JSON language server", testJsonIntegration)
 

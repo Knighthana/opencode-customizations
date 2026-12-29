@@ -39,6 +39,8 @@ export type PluginOptions = {
   timeout?: number
   /** Timeout for initialize, including first-time downloads. Default 60000. */
   startTimeout?: number
+  /** Timeout for the first authoritative diagnostics on a cold server. Defaults to startTimeout. */
+  coldTimeout?: number
   /** Per-server overrides, merged over the config file and built-ins. */
   servers?: Record<string, LspServerConfig>
   /** Server ids to disable. */
@@ -67,6 +69,7 @@ export type ResolvedConfig = {
   settleMs: number
   timeout: number
   startTimeout: number
+  coldTimeout: number
   servers: Map<string, ResolvedServer>
 }
 

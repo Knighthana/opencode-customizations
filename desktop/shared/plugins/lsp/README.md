@@ -183,6 +183,7 @@ V1 的字段 `command`、`extensions`、`env`、`initialization`、`disabled` �
         "allowProjectConfig": false,
         "timeout": 8000,
         "startTimeout": 60000,
+        "coldTimeout": 60000,
         "settleMs": 400,
         "debug": false,
         "servers": {
@@ -204,8 +205,9 @@ V1 的字段 `command`、`extensions`、`env`、`initialization`、`disabled` �
 | `autoInstall` | `true` | 允许 `npx` / 自带 Bun 下载 npm 服务器 |
 | `bootstrapTypeScript` | `true` | 找不到 TypeScript 时用自带 Bun 安装 `typescript@5` |
 | `allowProjectConfig` | `false` | 允许项目配置添加/覆盖服务器命令 |
-| `timeout` | `8000` | 单次 LSP 请求超时（毫秒） |
+| `timeout` | `8000` | warm 请求的单次 LSP 请求超时（毫秒） |
 | `startTimeout` | `60000` | initialize 超时；包含首次下载服务器的时间 |
+| `coldTimeout` | `startTimeout` | 冷启动后首次请求（含权威诊断、hover/definition 等）的等待上限；不影响 warm 请求的 `timeout` |
 | `settleMs` | `400` | 收到诊断后等待更多通知的时间 |
 | `debug` | `false` | 把 LSP 收发和 stderr 写到 `%TEMP%\opencode-lsp-debug.log` |
 | `servers` | `{}` | 按 server id 覆盖内置服务器 |
@@ -246,6 +248,11 @@ src/foo.ts:4:14 - error: Type 'boolean' is not assignable to type 'number'.
 服务器没装、启动失败或超时都只是跳过诊断，不会阻断编辑。自动诊断只在能找到项目根
 标记（`tsconfig.json`、`package.json`、`go.mod` 等）时运行，避免对散落文件误报。
 觉得太吵时设 `"diagnostics": false`。
+
+冷启动时，插件会在第一次工具调用或第一次编辑内部等待语言服务器就绪（等待上限为
+`coldTimeout`；hover/definition/references 等非诊断请求在 cold 状态下也使用该预算），
+并用 `$/progress` 或文档重新校验确认诊断已权威完成后再返回/附加；之后的请求走热缓存。
+未就绪或超时会明确报错/跳过，不会把等待超时伪装成 `No diagnostics.`。
 
 ## 验证
 

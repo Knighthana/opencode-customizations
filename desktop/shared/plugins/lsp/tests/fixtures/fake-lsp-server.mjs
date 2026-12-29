@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url"
 const logPath = process.env.FAKE_LSP_LOG
 const rootUri = process.env.FAKE_LSP_ROOT_URI || pathToFileURL(process.cwd()).toString()
 const rootPath = process.env.FAKE_LSP_ROOT || process.cwd()
+const mode = process.env.FAKE_LSP_MODE || ""
 
 function log(entry) {
   if (!logPath) return
@@ -58,11 +59,18 @@ function diagnostics(message) {
   ]
 }
 
-function publishDiagnostics(uri, message) {
+function normalizeUri(uri) {
   // Deliberately lower-case the drive letter. Some Windows servers do this, and
   // the client must normalize URIs before matching diagnostics to open files.
-  const normalized = uri.replace(/^file:\/\/\/([A-Za-z]):/, (_, drive) => `file:///${drive.toLowerCase()}:`)
-  notify("textDocument/publishDiagnostics", { uri: normalized, diagnostics: diagnostics(message) })
+  return uri.replace(/^file:\/\/\/([A-Za-z]):/, (_, drive) => `file:///${drive.toLowerCase()}:`)
+}
+
+function publishDiagnostics(uri, message) {
+  notify("textDocument/publishDiagnostics", { uri: normalizeUri(uri), diagnostics: diagnostics(message) })
+}
+
+function publishEmpty(uri) {
+  notify("textDocument/publishDiagnostics", { uri: normalizeUri(uri), diagnostics: [] })
 }
 
 function handle(message) {
@@ -74,21 +82,26 @@ function handle(message) {
   log({ direction: "client->server", message })
 
   switch (message?.method) {
-    case "initialize":
+    case "initialize": {
+      const capabilities = {
+        textDocumentSync: 1,
+        hoverProvider: true,
+        definitionProvider: true,
+        referencesProvider: true,
+        documentSymbolProvider: true,
+        workspaceSymbolProvider: true,
+        renameProvider: true,
+        codeActionProvider: true,
+      }
+      if (mode === "pull" || mode === "pull-silent") {
+        capabilities.diagnosticProvider = { interFileDependencies: false, workspaceDiagnostics: false }
+      }
       respond(message.id, {
-        capabilities: {
-          textDocumentSync: 1,
-          hoverProvider: true,
-          definitionProvider: true,
-          referencesProvider: true,
-          documentSymbolProvider: true,
-          workspaceSymbolProvider: true,
-          renameProvider: true,
-          codeActionProvider: true,
-        },
+        capabilities,
         serverInfo: { name: "fake-lsp", version: "1.0.0" },
       })
       break
+    }
 
     case "initialized":
       // The client must answer server-initiated requests without hanging.
@@ -105,19 +118,58 @@ function handle(message) {
       notify("window/logMessage", { type: 3, message: "fake-lsp initialized" })
       break
 
-    case "textDocument/didOpen":
-      publishDiagnostics(message.params.textDocument.uri, "opened")
+    case "textDocument/didOpen": {
+      const uri = message.params.textDocument.uri
+      if (mode === "progress") {
+        notify("$/progress", { token: "fake-init", value: { kind: "begin", title: "Initializing fake LSP" } })
+        publishEmpty(uri)
+        setTimeout(() => {
+          notify("$/progress", { token: "fake-init", value: { kind: "end" } })
+          publishDiagnostics(uri, "after-progress")
+        }, 80)
+        break
+      }
+      if (mode === "empty-first" || mode === "empty-always") {
+        publishEmpty(uri)
+        break
+      }
+      if (mode === "silent" || mode === "slow-hover" || mode === "pull" || mode === "pull-silent") break
+      if (mode === "exit-on-open") process.exit(1)
+      publishDiagnostics(uri, "opened")
       break
+    }
 
-    case "textDocument/didChange":
-      publishDiagnostics(message.params.textDocument.uri, "changed")
+    case "textDocument/diagnostic": {
+      if (mode === "pull-silent") break
+      respond(message.id, { kind: "full", items: diagnostics(mode === "pull" ? "pull-result" : "diagnostic-result") })
       break
+    }
 
-    case "textDocument/hover":
-      respond(message.id, {
-        contents: { kind: "markdown", value: "**fake hover**" },
-      })
+    case "textDocument/didChange": {
+      const uri = message.params.textDocument.uri
+      if (mode === "empty-first") {
+        publishDiagnostics(uri, "after-revalidate")
+        break
+      }
+      if (mode === "empty-always") {
+        publishEmpty(uri)
+        break
+      }
+      if (mode === "silent") break
+      publishDiagnostics(uri, "changed")
       break
+    }
+
+    case "textDocument/hover": {
+      const reply = () => {
+        respond(message.id, {
+          contents: { kind: "markdown", value: "**fake hover**" },
+        })
+      }
+      if (mode === "slow-hover") setTimeout(reply, 300)
+      else reply()
+      break
+    }
 
     case "textDocument/definition":
       respond(message.id, [
