@@ -1,0 +1,4 @@
+{
+  "command.holdFocus": "保持输入框焦点",
+  "command.holdFocus.description": "在输入框中吞掉 Tab / Shift+Tab，不让焦点跳到其他控件；补全弹层仍优先响应 Tab"
+}

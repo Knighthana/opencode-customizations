@@ -1,5 +1,13 @@
 # Changelog
 
+## Desktop 2.6.7 — 2026-12-30
+
+- 新增 `desktop/shared/plugins/composer-tab-lock`：在 Desktop 2.6.x 主输入框聚焦且补全/选择器弹层未打开时吞掉 `Tab` / `Shift+Tab`，避免误触后焦点跳到其他控件。插件注册可编辑隐藏命令 `composer-tab-lock.hold-focus`，默认绑定 `tab, shift+tab`，可在 `Settings > Shortcuts > 提示` 搜索「保持输入框焦点」改键或解绑；补全弹层打开时 `Tab` 仍优先用于选择补全项；焦点不在主输入框时返回 `false`，不改变其他界面的 Tab 导航。目前只覆盖主输入框，设置搜索、重命名、引用/评论浮层等独立编辑框不受影响。
+- 调查确认 Desktop 2.6.x 原生没有禁用 Tab 焦点遍历的设置；主窗口是 Rune 原生 UI 而非 Chromium/WebView，`composer_on_key_inner` 只处理补全/原生 prompt 快捷键/`dispatch_shortcut`，未打开补全时 `Tab` 落到 Rune `focus_key` 原生焦点遍历；插件命令通过 `plugin_host::key` 在焦点遍历前消费该键。引用/评论等独立字段的 `on_input_key` 对无补全列表的 Tab 返回未处理，Rune 在插件命令之前移动焦点，现有插件 API 无全局按键捕获钩子。
+- 调查确认输入框的红波浪线来自 Desktop 自带 Spellcheck（`rune.settings.spellcheck`，默认开启），由 Rune `rune-spell` 调用平台拼写检查（Windows 为 `ISpellChecker`，Linux/Web 为 Hunspell）；它把不含空格的连续中文当作一个可检查的字母 token，而系统只提供西文词典/默认补充 `en-US`，并非中文语法检查。可在 `Settings > General > Spellcheck` 关闭（或输入框右键菜单 `Spellcheck`），Rune 宿主设置工具 `settings_set` 也接受 `{"spellcheck": false}`。
+- 更正多个 README、`install.ps1` 与根 README 中未经实测的“按 `Ctrl+R` 重载 Desktop”说法：Desktop 2.6.7 源码 `keymap/mod.rs` 把 `ctrl+r` 绑定到 `Bind::Rename` / `session.rename`（重命名当前会话，不是重载），`shell/menus/app_menu.rs` 的 View/Reload 在 Windows 上无快捷键（macOS 原生菜单才是 Cmd+R 且只 `resync_shared/resync_view` 并重载可见浏览器标签）。已验证的重载方式是 `opencode-cli.exe reload`（实测）或输入框 `/reload`（`config.reload` 斜杠命令）；窗口插件在 `Settings > Extensions > Plugins` 每行有「重新加载」（`rune.plugins.reload` → `plugin_host::reload_plugin`），新装窗口插件未自动出现则重启 Desktop。
+- 同步更新根 `README.md`、`desktop/shared/README.md`、`docs/maintenance.md`、`docs/requirements.md` 的插件列表、安装命令、自检清单与需求；`docs/desktop-internals.md` 记录 2.6.7 的 Tab 焦点边界、重载路径与 `Ctrl+R` 复核结论。
+
 ## Desktop 2.6.7 — 2026-12-26（合并远端 2.6.7 修正）
 
 - 在 OpenCode Desktop 2.6.7（CLI 2.6.7，Windows）上完成从 2.6.1 的直接升级复核：contract 升到 1.23（只增加 Audio/Video 相关成员，1.21 manifest 无需修改），4 个窗口插件仍显示 On，服务端 6 个插件加载；`opencode-lsp` 的 `lsp.servers` 等工具可用、`lsp` tests 5 通过 / 1 跳过，`msys-shell` tests 29 通过且 agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc，`session-directory` 原生目录选择器可用，`session-overview` 任务全览对话框可用。

@@ -345,6 +345,20 @@ $env:BUN_BE_BUN = "1"
 - 其他 2.6.7 变化：移除 `env_secrets` / `idle_compaction` / `wait` 实验、composer media pill；2.6.5 的原生 prompt 快捷键进入 `Settings > Shortcuts > 提示`（中文界面显示英文 `Insert newline` / `Prompt` / `Send prompt` / `Shell` 等系统词条与中文 `排到最前` / `发送时不滚动到底部` / `以另一种方式发送（引导或排队）`）。2.6.7 的 `session.header` 槽位与 `/api/session/:id/move` 仍工作，`session-directory` 的按钮会打开标题为「选择另一个目录以继续此会话」的原生选择器。
 - 服务端插件：`opencode-cli.exe plugin list` 列出 `opencode-lsp` / `msys-shell` / `net-proxy` 等；`lsp` 工具在 agent 会话中可见（Code Mode 下为 `tools.lsp.*`），`lsp.servers` 正常列出内置语言服务器；`msys-shell` 的 shell hook 正常，agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc。2.6.7 中 `persistentPty` 的 `configuredShell` 未另做 GUI 终端实测，沿用 2.6.3+ 的行为说明。
 
+### `composer-tab-lock` 与 Tab 焦点（2026-12-30 源码复核）
+
+- Desktop 2.6.x 主窗口是 Rune 原生 UI（`opencode-desktop.dll` 内的 Rune 运行时），不是 Chromium/WebView；只有内置浏览器窗格走 CEF/Chromium。主窗口没有 DOM / `tabindex` / Chromium 启动开关，Tab 焦点遍历由 Rune `rune-runtime/src/runtime/input/focus/keys.rs` 的 `focus_key` → `handle_tab_key` 处理。
+- Desktop 在 `packages/desktop/apps/desktop/src/lib.rs` 对 Rune 显式调用 `.tab_visits_controls(true)`，让 Tab 访问每个控件（注释说明这是对齐官方 Chromium 页面）；Rune 虽提供 `set_tab_visits_controls` / `set_full_keyboard_access`，Desktop 未把它暴露成用户设置、knob 或插件 API，而且关闭后 Tab 仍会在文本输入框和列表间移动。
+- 主输入框（composer）之所以能被 `composer-tab-lock` 拦住：`shell/view/composer/keys.rs` 的 `composer_on_key_inner` 在返回 false 前调用 `shortcuts::dispatch_shortcut` → `plugin_host::key`，带 `editable: true` 的插件命令会在 Rune 默认焦点遍历之前消费 `tab, shift+tab`；更早的 `suggest_key` 先处理补全弹层里的 Tab。
+- 引用/评论浮层与文件/行评论编辑框不被覆盖：独立字段的 `on_input_key`（`features/annotations/src/quote/editor.rs` / `line_comments/view/editor.rs`）经 `crates/opencode-ui/src/compact_comment.rs` 的 `key_of` / `field_step`，在 `@` 补全列表未打开时对 Tab 返回未处理，随后 Rune `focus_key` 在 `App::on_key` 和插件命令之前移走焦点。插件 API 的 `ui.surface.onKeyDown` 只在插件自己的 surface 持有焦点时生效，没有全局按键捕获钩子。
+
+### 重载与 `Ctrl+R`（2026-12-30 源码复核）
+
+- `packages/desktop/crates/opencode-ui/src/keymap/mod.rs` 把 `ctrl+r` 绑定为 `Bind::Rename` / `session.rename`（`command.session.rename`，重命名当前会话；Windows/Linux/macOS 的 Ctrl+R 都是它，macOS 的 Cmd+R 是另一回事）。它**不是**重载窗口或插件的快捷键。2.6.7 Windows `shell/menus/app_menu.rs` 的 `View/Reload` 项是 `Keys::None`；macOS 原生菜单 `shell/menus/menubar.rs` 给 `View/Reload` 设了 `mod+r`（Cmd+R），但 `Act::Reload` 只做 `resync_shared` / `resync_view` 并重载可见浏览器标签，不等于重载窗口插件。
+- 服务端/配置重载：`opencode-cli.exe reload`（2026-12-30 实测输出 `Configuration reloaded`，日志显示重新加载插件）；Desktop 输入框的 `/reload` 斜杠命令对应内核 `config.reload`（`Write::Reload`，源码确认）。
+- 窗口插件重载：`Settings > Extensions > Plugins` 对 `Running` / `Errored` / `Dormant` 的插件显示「重新加载」按钮（i18n `rune.plugins.reload`，中文「重新加载」），调用 `plugin_host::reload_plugin(app, i)`；本地插件文件由 sidecar watcher / `plugin.updated` SSE 触发 resync。新增窗口插件若未在窗口中自动出现，可靠方式是重启 OpenCode Desktop；`Ctrl+R` 不会让它出现，只会尝试重命名当前会话。
+- 历史文档里从 2026-11-18 初始提交 `84b627c` 沿用的“按 Ctrl+R 重载”说法没有实测依据，2026-12-30 已从各 README / 安装脚本中移除。
+
 ## 注意
 
 - 这些是 2.3.0–2.6.7 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。

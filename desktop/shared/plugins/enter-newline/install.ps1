@@ -188,8 +188,9 @@ if ($Uninstall) {
 }
 
 Write-Host "Next steps:"
-Write-Host "  1. Open Settings > Extensions > Plugins and enable/trust Enter Newline if asked,"
-Write-Host "     or reload/restart OpenCode Desktop."
+Write-Host "  1. Run: opencode-cli.exe reload, then open Settings > Extensions > Plugins and"
+Write-Host "     enable/trust Enter Newline if asked (use the plugin's Reload button if listed;"
+Write-Host "     restart OpenCode Desktop if a new plugin does not appear)."
 Write-Host "  2. Run: powershell -File `"$PSScriptRoot\verify.ps1`" -Deep"
 Write-Host "     (PowerShell 7 users can substitute pwsh.)"
 Write-Host ""

@@ -18,7 +18,7 @@
 powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 ```
 
-脚本会把插件目录的绝对路径加入 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有条目，并在第一次修改前备份为 `opencode.json.bak`。然后在 `Settings > Extensions > Plugins` 里启用 `Net Proxy` 并确认信任（需要 `server-write` 能力），或按 `Ctrl+R` / 重启应用。
+脚本会把插件目录的绝对路径加入 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有条目，并在第一次修改前备份为 `opencode.json.bak`。安装后运行 `opencode-cli.exe reload` 让服务端重读配置，然后在 `Settings > Extensions > Plugins` 里启用 `Net Proxy` 并确认信任（需要 `server-write` 能力）；已在列表里时可点该行的「重新加载」，仍未出现就重启 OpenCode Desktop。
 
 这个插件面向 Desktop。CLI/TUI 默认不启用，只有 `OPENCODE_CLIENT=desktop` 时才会生效。
 
