@@ -27,6 +27,13 @@
 - 文档应说明 `prompt.submit.first`（`Alt+Enter`）是插到队列最前而非队尾，并给出队尾追加的替代键位（`后续消息行为 = Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`）。
 - `enter-newline/install.ps1` 的提示文字应说明 Desktop 2.6.1 / 2.6.3 的原生提交规则，并注明 2.6.5+ 推荐插件负责 `Enter` + 原生 `Shift+Enter`（解除 `prompt.submit` 绑定）和原生-only 替代方案。
 
+## Tab 焦点保持
+
+- `composer-tab-lock` 应注册可编辑、隐藏的插件命令，默认绑定 `tab, shift+tab`，并可在 `Settings > Shortcuts > 提示` 改键或解除绑定。
+- 插件应在主输入框激活且聚焦、且未打开选择器弹层时吞掉 `Tab` / `Shift+Tab`，不插入文字也不移动焦点。
+- 插件应在焦点不在主输入框时返回 `false`，让其他界面继续正常使用 `Tab` 导航。
+- `composer-tab-lock` 文档应说明该插件只覆盖主输入框，不覆盖设置搜索、重命名、引用/评论浮层和其他独立编辑框。
+
 ## 代理开关
 
 - `net-proxy` 应在会话输入框上方与新会话页（草稿 composer）各显示一个当前代理模式胶囊，并在原生 Home 视图会话列表上方显示同一个开关，且不得通过 `new-session.composer.after` 在新会话页渲染第二个重复胶囊。
@@ -117,3 +124,4 @@
 - `verify.ps1 -Deep` 全部通过只表示结构与配置检查通过，不应作为界面行为无冲突的证明。
 - 功能变更应同步更新本需求文档中的单条需求。
 - 兼容性文档应记录 Desktop 2.6.4 起 Psychoscript contract 1.22 / 2.6.7 contract 1.23 对同 major 旧 minor 插件的兼容规则、2.6.4+ 持久终端 `configuredShell`、2.6.6 按服务器隔离 GUI 插件的影响，以及 2.6.7 实测的兼容结果（`net-proxy` 2.1.0 去除重复新会话胶囊、`session-overview` 顶部图标覆盖位置、`enter-newline` 被原生 `prompt.submit` 抢占与混合/原生-only 两种方案、录制 `prompt.newline` 会替换默认 `Shift+Enter`、`prompt.submit.first` 插队首而非队尾、其余插件无需修改）。
+- 文档应说明 Desktop 2.6.x 的 `Ctrl+R` 绑定为 `session.rename`（重命名会话）而非重载，并给出 `opencode-cli.exe reload`、`/reload`、`Settings > Extensions > Plugins` 的「重新加载」或重启 Desktop 等重载方式。

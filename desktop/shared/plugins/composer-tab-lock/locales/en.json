@@ -1,0 +1,4 @@
+{
+  "command.holdFocus": "Keep focus in composer",
+  "command.holdFocus.description": "Swallow Tab and Shift+Tab in the composer so focus stays in the prompt; an open suggestion popup still takes Tab first"
+}

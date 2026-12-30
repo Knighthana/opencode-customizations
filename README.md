@@ -3,6 +3,7 @@
 给 OpenCode Desktop 补上几个原生没有的功能，并提供 OpenCode CLI / TUI 的键位定制：
 
 - **enter-newline**：让 `Enter` 换行（可改键）；Desktop 2.6.1 / 2.6.3 可直接使用。2.6.5+（含 2.6.7）推荐保持本插件负责 `Enter`、解除 `prompt.submit` 绑定并让原生 `prompt.newline` 保留默认 `Shift+Enter`，即可同时保留两种换行键；只想要 `Enter` 时也可改用原生-only（`prompt.newline = Enter` 并卸载插件，但会失去 `Shift+Enter`）。见[下文](#enter-newline)。插话 / 排队由原生 `Ctrl/Cmd+Enter`、`Alt+Enter` 配合“后续消息行为”设置完成。
+- **composer-tab-lock**：在主输入框里吞掉 `Tab` / `Shift+Tab`，误触时焦点不会再跳出输入框；补全弹层打开时仍优先由输入框处理 `Tab`。
 - **net-proxy**：在输入框上方加一个代理开关，随时切换「走代理 / 直连 / 不干预」。不用改系统环境变量，也不用重启应用。
 - **opencode-lsp**：给 OpenCode V2 补回 LSP 工具和编辑后自动诊断。V2 会保留 `lsp` 配置，但默认不运行语言服务器。插件本身也默认关闭，需要显式开启。
 - **session-overview**：在窗口左上角恢复「任务全览」图标和界面，在一个列表里搜索、打开、切换、改名、归档或删除全部会话（快捷键 `Alt+Home`）。仅 Desktop 2.6.1 推荐安装；2.6.3 起原生 Home 已回归，改为可选安装、推荐不安装。
@@ -14,7 +15,7 @@
 - **[cli-tui/v1/keybinds](cli-tui/v1/keybinds/README.md)**：OpenCode V1 TUI 的个人键位（原 gist 的 `tui.jsonc`、Windows Terminal 动作、安装/自检/测试）；这套方案已在 V1 上实际使用，未发现问题。
 - **[cli-tui/v2/keybinds](cli-tui/v2/keybinds/README.md)**：按 V2 文档整理的 `cli.json` 迁移条目、Windows Terminal 动作、安装/自检/测试和 V1→V2 差异对照；**V2 尚未实际使用验证**。
 
-各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。`cli-tui/` 下的 V1 / V2 键位分别对应两个版本的 CLI / TUI，不操作 Desktop 配置；如果你不用 OpenCode Desktop，可以使用 [`cli-tui/`](cli-tui/README.md)。
+各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件（`enter-newline`、`composer-tab-lock`、`net-proxy`、`session-overview`、`session-directory`）使用 Rune / Psychoscript 插件运行时（`plugin.toml` + `init.js`），旧的 Electron `gui-experimental.cjs` 不再加载；`opencode-lsp` 和 `msys-shell` 是服务端 TypeScript 插件，仍继续兼容。`cli-tui/` 下的 V1 / V2 键位分别对应两个版本的 CLI / TUI，不操作 Desktop 配置；如果你不用 OpenCode Desktop，可以使用 [`cli-tui/`](cli-tui/README.md)。
 
 ## 版本与里程碑
 
@@ -25,9 +26,9 @@
 | `2.5.1-v0.1.0` | 2.5.1（Electron，最后一个 2.5.x） | `enter-newline`、`net-proxy`、`opencode-lsp`、`msys-shell` |
 | `2.6.1-v0.2.0` | 2.6.1（Rune / Psychoscript） | 六个插件全部安装并启用；`session-overview` 默认开启（2.6.1 没有原生 Home） |
 | `2.6.3-v0.3.0` | 2.6.3（Rune / Psychoscript） | 推荐 `enter-newline`、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`session-overview` 为**可选安装、推荐不安装**（原生 Home 与 `Alt+Home` 已回归）；已安装请在 `Settings > Extensions > Plugins` 禁用 `Session Overview` |
-| 2.6.7 复核（2026-12-25，尚未打 tag） | 2.6.7（Rune / Psychoscript） | 推荐 `enter-newline`（负责 `Enter`，同时原生 `prompt.newline` 保留默认 `Shift+Enter`）、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`prompt.submit` 需解除绑定；`session-overview` 为**可选安装、推荐不安装** |
+| 2.6.7 复核（2026-12-25，尚未打 tag） | 2.6.7（Rune / Psychoscript） | 推荐 `enter-newline`（负责 `Enter`，同时原生 `prompt.newline` 保留默认 `Shift+Enter`）、`composer-tab-lock`（只覆盖主输入框）、`net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`；`prompt.submit` 需解除绑定；`session-overview` 为**可选安装、推荐不安装** |
 
-**Desktop 2.6.5+（含 2.6.7，已实测）**：推荐 `enter-newline`（负责 `Enter`；解除 `prompt.submit` 绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`）、`net-proxy` 2.1.0+、`opencode-lsp`、`session-directory`、`msys-shell`；只想要 `Enter` 换行时可用原生-only（`prompt.newline = Enter` + 卸载/禁用插件，失去 `Shift+Enter`）；`Alt+Enter` 原生的 `prompt.submit.first` 是插到队列最前而非队尾；`session-overview` 仍为**可选安装、推荐不安装**（2.6.7 上已安装时能打开任务全览面板，但会覆盖原生 Home 图标并占用 `Alt+Home`）。
+**Desktop 2.6.5+（含 2.6.7，已实测）**：推荐 `enter-newline`（负责 `Enter`；解除 `prompt.submit` 绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`）、`composer-tab-lock`（只防止主输入框误触 `Tab` 跳走焦点）、`net-proxy` 2.1.0+、`opencode-lsp`、`session-directory`、`msys-shell`；只想要 `Enter` 换行时可用原生-only（`prompt.newline = Enter` + 卸载/禁用插件，失去 `Shift+Enter`）；`Alt+Enter` 原生的 `prompt.submit.first` 是插到队列最前而非队尾；`session-overview` 仍为**可选安装、推荐不安装**（2.6.7 上已安装时能打开任务全览面板，但会覆盖原生 Home 图标并占用 `Alt+Home`）。
 
 `cli-tui/` 下的 V1 / V2 键位按 CLI / TUI 版本分别维护，不参与 Desktop 插件里程碑分配。
 
@@ -36,6 +37,7 @@
 | 你的情况 | 装这个 |
 | --- | --- |
 | 经常写多行 prompt，受够了 `Enter` 直接发送 | `enter-newline`（2.6.1 / 2.6.3 默认可用；2.6.5+ 需解除 `prompt.submit` 绑定并让原生 `prompt.newline` 保持默认 `Shift+Enter`，见[配置](#enter-newline)） |
+| 打字时误触 `Tab` / `Shift+Tab` 导致焦点离开主输入框 | `composer-tab-lock` |
 | 想让 `Enter` 和 `Shift+Enter` 都换行、`Ctrl/Cmd+Enter` 插话发送 | `enter-newline` + 原生 `prompt.newline` 保留 `Shift+Enter`（2.6.5+ 需按配置表解除 `prompt.submit`；不要清空或覆盖 `prompt.newline`） |
 | 只想要 `Enter` 换行，不需要 `Shift+Enter` | Desktop 2.6.1 / 2.6.3 用 `enter-newline`；2.6.5+ 可原生-only：卸载/禁用插件，在 `Settings > Shortcuts > 提示` 把原生 **Insert newline** 录为 `Enter`，冲突时 Replace（解绑 `prompt.submit`） |
 | 有时需要代理访问模型或网页，有时又不需要 | `net-proxy` |
@@ -66,6 +68,9 @@ CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `c
 # Enter 换行（2.6.5+ 配合解除 prompt.submit 绑定、原生 prompt.newline 保留 Shift+Enter；只想要 Enter 时也可改用原生-only；插话/排队由原生快捷键和“后续消息行为”设置决定）
 powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 
+# 输入框里吞掉 Tab / Shift+Tab，保持焦点（补全弹层仍优先响应 Tab）
+powershell -File .\desktop\shared\plugins\composer-tab-lock\install.ps1
+
 # 输入框上方的代理开关
 powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
@@ -82,7 +87,7 @@ powershell -File .\desktop\shared\plugins\session-directory\install.ps1
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1
 ```
 
-`msys-shell` 找不到 MSYS2 时用 `-BashPath "<msys2>\usr\bin\bash.exe"` 指定位置。装完在 Desktop 窗口按 `Ctrl+R`，或者重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。
+`msys-shell` 找不到 MSYS2 时用 `-BashPath "<msys2>\usr\bin\bash.exe"` 指定位置。装完运行 `opencode-cli.exe reload` 让服务端重读配置；窗口端插件在 `Settings > Extensions > Plugins` 里确认信任/启用，已列出的插件可点该行的「重新加载」，新装插件若没有自动出现就重启 OpenCode Desktop。用 PowerShell 7+ 的话，把命令里的 `powershell` 换成 `pwsh` 即可。`Ctrl+R` 在 Desktop 2.6.x 是重命名当前会话（`session.rename`），不是重载。
 
 CLI / TUI 键位按版本单独安装（不要混用 V1 与 V2）：
 
@@ -100,7 +105,7 @@ powershell -File .\cli-tui\v2\keybinds\windows-terminal\install.ps1
 
 CLI / TUI 安装脚本只合并各自模板里的受管键位，保留其他设置，第一次修改前备份，并支持 `-Uninstall`；它们不会改动 Desktop 的 `opencode.json(c)`。
 
-OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`net-proxy`、`session-overview`、`session-directory`）带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
+OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`composer-tab-lock`、`net-proxy`、`session-overview`、`session-directory`）带能力声明，首次加载或插件文件改变后需要在 `Settings > Extensions > Plugins` 里点开开关并确认「启用」。需要 `server-write` 的插件（`net-proxy`、`session-overview`、`session-directory`）会明确列出该能力。
 
 安装脚本会把插件条目合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在修改前备份原配置（例如 `opencode.json.bak` 或插件专用的备份文件）。
 
@@ -166,6 +171,10 @@ prompt 动作；2.6.7 在输入框里先分发原生 prompt 快捷键、再分�
 | 自定义插话 / 排队键位，或让 `Alt+Enter` 插话引导 | 2.6.1 / 2.6.3 暂不支持，需等待上游提交 API |
 
 详细说明、2.6.5+ 混合/原生-only 配置步骤、按键改法和限制见 [`enter-newline/README.md`](desktop/shared/plugins/enter-newline/README.md)。
+
+## composer-tab-lock
+
+Desktop 2.6.x 的输入框在补全弹层没打开时会把 `Tab` / `Shift+Tab` 交给 Rune 默认焦点遍历，误触后焦点离开输入框。原生 `Settings > Shortcuts` 没有可绑定的空动作或禁用开关，所以本插件注册一个可编辑、隐藏的插件命令，默认绑定 `tab, shift+tab`，仅在主输入框聚焦时返回 `true` 吞掉按键；补全弹层打开时 `Tab` 仍优先用于选择补全项。命令可在 `Settings > Shortcuts > 提示` 搜索「保持输入框焦点」改键或解绑。**限制：目前只覆盖主输入框，设置搜索、重命名、引用/评论浮层等独立编辑框的 `Tab` 行为不变。**详见 [`composer-tab-lock/README.md`](desktop/shared/plugins/composer-tab-lock/README.md)。
 
 ## net-proxy
 
@@ -273,7 +282,7 @@ powershell -File .\cli-tui\v1\keybinds\windows-terminal\install.ps1 -Uninstall
 powershell -File .\cli-tui\v2\keybinds\windows-terminal\install.ps1 -Uninstall
 ```
 
-然后按 `Ctrl+R` 或重启 Desktop。`msys-shell` 会按安装时保存的快照恢复之前的 `shell` 和服务环境；CLI / TUI 条目按各自快照恢复受管键位和 Windows Terminal 动作。
+然后运行 `opencode-cli.exe reload` 或重启 Desktop。`msys-shell` 会按安装时保存的快照恢复之前的 `shell` 和服务环境；CLI / TUI 条目按各自快照恢复受管键位和 Windows Terminal 动作。
 
 每个条目目录都是自包含的，安装、自检和文档都在里面。兼容性怎么判断、内部依赖了哪些结构，见 [`docs/compatibility.md`](docs/compatibility.md) 和 [`docs/desktop-internals.md`](docs/desktop-internals.md)。
 

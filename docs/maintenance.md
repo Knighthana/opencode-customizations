@@ -104,6 +104,7 @@ powershell -File .\tools\check-public.ps1
 
 # 安装状态与结构兼容性
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
+powershell -File .\desktop\shared\plugins\composer-tab-lock\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\lsp\verify.ps1 -Deep
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep

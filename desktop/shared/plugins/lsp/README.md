@@ -46,7 +46,7 @@ powershell -File .\desktop\shared\plugins\lsp\install.ps1
 opencode-cli.exe reload
 ```
 
-Desktop 里也可以按 `Ctrl+R`，或重启 Desktop。
+Desktop 里也可以在输入框使用 `/reload` 斜杠命令，或重启 Desktop。
 
 卸载：
 

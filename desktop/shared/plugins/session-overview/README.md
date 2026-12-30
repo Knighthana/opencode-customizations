@@ -8,7 +8,7 @@
 
 - **OpenCode Desktop 2.6.1**：**推荐安装并默认启用**。2.6.1 没有原生 Home / 任务全览入口，插件补回左上角图标、`Alt+Home` 和全部会话管理面板。
 - **OpenCode Desktop 2.6.3 及以后**：**可选安装，推荐不安装**。2.6.3 原生恢复了 Home 入口、`Alt+Home` / `Cmd+B` 快捷键，并把 Settings 移到 Home；继续启用本插件会造成左上角或标题栏图标重复 / 覆盖，且 `Alt+Home` 与原生快捷键冲突。
-  - 已经安装的用户：在 `Settings > Extensions > Plugins` 关闭 **Session Overview** 开关，然后按 `Ctrl+R` 或重启 Desktop；需要彻底移除时运行 `install.ps1 -Uninstall`。
+  - 已经安装的用户：在 `Settings > Extensions > Plugins` 关闭 **Session Overview** 开关（或在该行点「重新加载」/重启 Desktop），需要彻底移除时运行 `install.ps1 -Uninstall`。
   - 只有确实需要插件的全部会话搜索 / 状态筛选面板时，才在 2.6.3+ 上考虑启用。2.6.7 上已验证插件仍能加载、左上角图标能打开任务全览面板（搜索、列表和操作按钮正常），但图标位置与原生 Home 重叠、`Alt+Home` 也与原生快捷键冲突。
 
 ## 安装
@@ -24,7 +24,7 @@
 powershell -File .\desktop\shared\plugins\session-overview\install.ps1
 ```
 
-然后在 `Settings > Extensions > Plugins` 里启用 `Session Overview` 并确认信任（需要 `server-write` 能力，用于改名/归档/删除会话），或按 `Ctrl+R` / 重启应用。
+安装后运行 `opencode-cli.exe reload` 让服务端重读配置，然后在 `Settings > Extensions > Plugins` 里启用 `Session Overview` 并确认信任（需要 `server-write` 能力，用于改名/归档/删除会话）；已在列表里时可点该行的「重新加载」，仍未出现就重启 OpenCode Desktop。
 
 ## 使用
 

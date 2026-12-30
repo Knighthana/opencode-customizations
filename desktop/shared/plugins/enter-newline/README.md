@@ -146,9 +146,10 @@ powershell -File .\desktop\shared\plugins\enter-newline\install.ps1
 的话，把命令里的 `powershell` 换成 `pwsh`。安装结束时输出的按键提示按 Desktop 2.6.1 /
 2.6.3 的原生规则说明。
 
-然后在 `Settings > Extensions > Plugins` 里启用 `Enter Newline`（首次启用或插件文件
-变化后会要求确认信任），或按 `Ctrl+R` / 重启应用。启用后「插入换行」会出现在
-`Settings > Shortcuts` 的「提示 / prompt」分组。
+然后运行 `opencode-cli.exe reload` 让服务端重读配置，再在
+`Settings > Extensions > Plugins` 里启用 `Enter Newline`（首次启用或插件文件
+变化后会要求确认信任）；已在列表里的插件可点该行的「重新加载」，仍未生效就重启
+OpenCode Desktop。启用后「插入换行」会出现在 `Settings > Shortcuts` 的「提示 / prompt」分组。
 
 > 安装和自检脚本目前只在 Windows 上验证过。插件代码本身不依赖操作系统。
 

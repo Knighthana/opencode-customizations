@@ -61,7 +61,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -BashPath "<ms
 
 `auto`（自动默认）是 GUI 固定项；插件不会生成第二个 `auto` 项，也不会往候选列表里注入自己的条目。
 
-脚本会保留其他插件和配置，并记录安装前的 shell 设置与后台服务环境，供卸载时恢复。安装后按 `Ctrl+R` 或重启 OpenCode Desktop，然后自检：
+脚本会保留其他插件和配置，并记录安装前的 shell 设置与后台服务环境，供卸载时恢复。安装后运行 `opencode-cli.exe reload` 或重启 OpenCode Desktop，然后自检：
 
 ```powershell
 powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1
@@ -79,7 +79,7 @@ echo "$BASH_VERSION"; type ls; type gcc
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -Uninstall
 ```
 
-卸载会移除插件，并把全局 shell 配置和后台服务环境恢复成安装前的值（原来没有的会删除）。完成后按 `Ctrl+R` 或重启 Desktop。重复卸载是安全的；仓库移动后可以重新运行安装脚本以更新路径并保留最初的回滚快照。
+卸载会移除插件，并把全局 shell 配置和后台服务环境恢复成安装前的值（原来没有的会删除）。完成后运行 `opencode-cli.exe reload` 或重启 Desktop。重复卸载是安全的；仓库移动后可以重新运行安装脚本以更新路径并保留最初的回滚快照。
 
 ## 自检
 

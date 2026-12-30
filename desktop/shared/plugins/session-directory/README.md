@@ -17,7 +17,7 @@ OpenCode 的 `/api/session/:id/move` 接口会把会话迁到新项目目录。�
 powershell -File .\desktop\shared\plugins\session-directory\install.ps1
 ```
 
-然后在 `Settings > Extensions > Plugins` 里启用 `Session Directory` 并确认信任（需要 `server-write` 能力，用于调用移动会话接口），或按 `Ctrl+R` / 重启应用。
+安装后运行 `opencode-cli.exe reload` 让服务端重读配置，然后在 `Settings > Extensions > Plugins` 里启用 `Session Directory` 并确认信任（需要 `server-write` 能力，用于调用移动会话接口）；已在列表里时可点该行的「重新加载」，仍未出现就重启 OpenCode Desktop。
 
 ## 使用
 

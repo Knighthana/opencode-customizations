@@ -485,7 +485,7 @@ if ($Uninstall) {
     if (-not $NoServiceEnv) {
         Write-Host 'msys-shell: service environment restored (the service restarts automatically).'
     }
-    Write-Host 'Reload OpenCode Desktop (Ctrl+R) or restart it to unload the plugin.'
+    Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop to unload the plugin.'
     exit 0
 }
 
@@ -677,5 +677,5 @@ if (-not $NoServiceEnv) {
     Write-Host '  service environment: BASH_ENV, MSYSTEM, CHERE_INVOKING, PROMPT_COMMAND updated'
 }
 Write-Host ''
-Write-Host 'Reload OpenCode Desktop (Ctrl+R) or restart it. Then run verify.ps1.'
+Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop. Then run verify.ps1.'
 Write-Host 'Uninstall with: powershell -File .\install.ps1 -Uninstall'

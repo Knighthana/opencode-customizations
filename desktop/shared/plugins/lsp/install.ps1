@@ -187,7 +187,7 @@ if ($Uninstall) {
 
 Write-Host "Next steps:"
 Write-Host "  1. Run: opencode-cli.exe reload"
-Write-Host "     (or press Ctrl+R in Desktop / restart OpenCode Desktop)"
+Write-Host "     (or use /reload in Desktop / restart OpenCode Desktop)"
 Write-Host "  2. Check: powershell -File `"$PSScriptRoot\verify.ps1`""
 Write-Host "     (PowerShell 7+ users can replace powershell with pwsh)"
 Write-Host "  3. In a session, call the lsp_servers tool to see which language"
