@@ -27,7 +27,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
-#define MSYS_BASH_VERSION "1.0.0"
+#define MSYS_BASH_VERSION "1.0.1"
 
 static BOOL WINAPI CtrlHandler(DWORD ctrlType)
 {

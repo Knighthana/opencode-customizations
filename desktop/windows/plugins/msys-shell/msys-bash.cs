@@ -25,7 +25,7 @@ using System.Text;
 
 internal static class MsysBashWrapper
 {
-    private const string WrapperVersion = "1.0.0";
+    private const string WrapperVersion = "1.0.1";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO

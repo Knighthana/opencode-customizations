@@ -91,13 +91,14 @@ try {
     Check 'noninteractive multiple compilers fails' ($null -ne $multiNonInteractive -and ([string]$multiNonInteractive.Exception.Message) -match 'Multiple MSYS2 compilers')
 
     # 4. Explicit rebuild with a real compiler produces a validated plan.
+    $wrapperVersion = [string](ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $pluginDir 'wrapper-version.json')))['version']
     $realRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $BashPath))
     $realGcc = Join-Path $realRoot 'ucrt64\bin\gcc.exe'
     if (Test-Path -LiteralPath $realGcc -PathType Leaf) {
         function Get-Msys2Compilers { param($MsysRoot, $HostArch, $Msystem) return @($script:RealGcc) }
         $script:RealGcc = $realGcc
         $script:Rebuild = $true
-        $plan = Get-WrapperPlan -Config ([ordered]@{}) -Bash $BashPath -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch 'x64'
+        $plan = Get-WrapperPlan -Config ([ordered]@{}) -Bash $BashPath -Msystem 'UCRT64' -ExpectedVersion $wrapperVersion -HostArch 'x64'
         try {
             Check 'explicit rebuild compiles and records reason' ($plan.Mode -eq 'compiled-msys2' -and [string]$plan.RebuildReason -match 'explicit -Rebuild' -and (Test-Path -LiteralPath $plan.SourcePath -PathType Leaf))
         }

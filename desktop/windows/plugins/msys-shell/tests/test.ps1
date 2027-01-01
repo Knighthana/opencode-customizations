@@ -18,6 +18,7 @@ $pluginPath = ((Resolve-Path -LiteralPath $pluginDir).Path -replace '\\', '/').T
 $install = Join-Path $pluginDir 'install.ps1'
 $compat = Join-Path $pluginDir '_compat.ps1'
 . $compat
+$wrapperVersion = [string](ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $pluginDir 'wrapper-version.json')))['version']
 
 function Find-TestBash {
     $candidates = New-Object System.Collections.Generic.List[string]
@@ -570,18 +571,29 @@ try {
     $reusePlan = Get-WrapperPlan -Config (Read-ConfigFrom $reuseDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
     Check 'installed 1.1.0 wrapper is reused for expected 1.0.0' ($reusePlan.Mode -eq 'reused' -and $reusePlan.Version -ceq '1.1.0' -and $reusePlan.TargetPath -ieq ($fake11 -replace '\\', '/'))
 
+    $olderDir = Join-Path $root 'config-version-older'
+    $olderState = Join-Path $olderDir 'msys-shell'
+    $fake100 = Join-Path $olderState 'msys-bash-v1.0.0-555555555555.exe'
+    New-FakeWrapperExe $fake100 "version=1.0.0`n"
+    Write-ConfigTo $olderDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($fake100 -replace '\\', '/'); model = 'older' })
+    $script:stateDir = $olderState
+    $olderPlan = Get-WrapperPlan -Config (Read-ConfigFrom $olderDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion $wrapperVersion -HostArch (Get-HostArchitecture)
+    Check 'installed 1.0.0 wrapper is rebuilt for newer patch' ($olderPlan.Mode -match '^compiled-' -and $olderPlan.RebuildReason -eq 'no reusable wrapper' -and $olderPlan.Version -ceq $wrapperVersion)
+    if ($olderPlan.TempDir -and (Test-Path -LiteralPath $olderPlan.TempDir)) { Remove-Item -LiteralPath $olderPlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+
     $majorDir = Join-Path $root 'config-version-major'
     $majorState = Join-Path $majorDir 'msys-shell'
     $fake20 = Join-Path $majorState 'msys-bash-v2.0.0-222222222222.exe'
     New-FakeWrapperExe $fake20 "version=2.0.0`n"
     Write-ConfigTo $majorDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($fake20 -replace '\\', '/'); model = 'major' })
     $script:stateDir = $majorState
-    $majorPlan = Get-WrapperPlan -Config (Read-ConfigFrom $majorDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $majorPlan = Get-WrapperPlan -Config (Read-ConfigFrom $majorDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion $wrapperVersion -HostArch (Get-HostArchitecture)
     $majorRejected = $majorPlan.Mode -match '^compiled-' -and $majorPlan.RebuildReason -eq 'no reusable wrapper'
     if ($majorPlan.TempDir -and (Test-Path -LiteralPath $majorPlan.TempDir)) { Remove-Item -LiteralPath $majorPlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     & $install -ConfigDir $majorDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
     $majorShell = [string](Read-ConfigFrom $majorDir)['shell']
-    Check 'installed 2.0.0 wrapper is rejected for expected 1.x and replaced' ($majorRejected -and -not (Test-Path -LiteralPath $fake20) -and $majorShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
+    $currentWrapperPattern = 'msys-bash-v' + [regex]::Escape($wrapperVersion) + '-[0-9a-f]{12}\.exe$'
+    Check 'installed 2.0.0 wrapper is rejected for expected 1.x and replaced' ($majorRejected -and -not (Test-Path -LiteralPath $fake20) -and $majorShell -match $currentWrapperPattern)
 
     $oldNameDir = Join-Path $root 'config-legacy-name'
     $oldNameState = Join-Path $oldNameDir 'msys-shell'
@@ -589,12 +601,12 @@ try {
     New-FakeWrapperExe $oldNameExe "version=1.0.0`n"
     Write-ConfigTo $oldNameDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($oldNameExe -replace '\\', '/'); model = 'legacy-name' })
     $script:stateDir = $oldNameState
-    $oldNamePlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldNameDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $oldNamePlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldNameDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion $wrapperVersion -HostArch (Get-HostArchitecture)
     $oldNameRejected = $oldNamePlan.Mode -match '^compiled-'
     if ($oldNamePlan.TempDir -and (Test-Path -LiteralPath $oldNamePlan.TempDir)) { Remove-Item -LiteralPath $oldNamePlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     & $install -ConfigDir $oldNameDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
     $oldNameShell = [string](Read-ConfigFrom $oldNameDir)['shell']
-    Check 'legacy integer-named wrapper is not reused and is cleaned up' ($oldNameRejected -and -not (Test-Path -LiteralPath $oldNameExe) -and $oldNameShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
+    Check 'legacy integer-named wrapper is not reused and is cleaned up' ($oldNameRejected -and -not (Test-Path -LiteralPath $oldNameExe) -and $oldNameShell -match $currentWrapperPattern)
 
     $oldQueryDir = Join-Path $root 'config-legacy-query'
     $oldQueryState = Join-Path $oldQueryDir 'msys-shell'
@@ -602,12 +614,12 @@ try {
     New-FakeWrapperExe $oldQueryExe "abi=1`nbuild=2`n"
     Write-ConfigTo $oldQueryDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($oldQueryExe -replace '\\', '/'); model = 'legacy-query' })
     $script:stateDir = $oldQueryState
-    $oldQueryPlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldQueryDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $oldQueryPlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldQueryDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion $wrapperVersion -HostArch (Get-HostArchitecture)
     $oldQueryRejected = $oldQueryPlan.Mode -match '^compiled-'
     if ($oldQueryPlan.TempDir -and (Test-Path -LiteralPath $oldQueryPlan.TempDir)) { Remove-Item -LiteralPath $oldQueryPlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     & $install -ConfigDir $oldQueryDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
     $oldQueryShell = [string](Read-ConfigFrom $oldQueryDir)['shell']
-    Check 'legacy abi/build query wrapper is not reused and is cleaned up' ($oldQueryRejected -and -not (Test-Path -LiteralPath $oldQueryExe) -and $oldQueryShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
+    Check 'legacy abi/build query wrapper is not reused and is cleaned up' ($oldQueryRejected -and -not (Test-Path -LiteralPath $oldQueryExe) -and $oldQueryShell -match $currentWrapperPattern)
 
     # 8. Upgrade from the old installer: legacy plugin entries must be removed
     #    before backup, and old state/service env/wrapper files cleaned up.
