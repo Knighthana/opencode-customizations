@@ -396,7 +396,16 @@ $env:BUN_BE_BUN = "1"
 - 窗口插件重载：`Settings > Extensions > Plugins` 对 `Running` / `Errored` / `Dormant` 的插件显示「重新加载」按钮（i18n `rune.plugins.reload`，中文「重新加载」），调用 `plugin_host::reload_plugin(app, i)`；本地插件文件由 sidecar watcher / `plugin.updated` SSE 触发 resync。新增窗口插件若未在窗口中自动出现，可靠方式是重启 OpenCode Desktop；`Ctrl+R` 不会让它出现，只会尝试重命名当前会话。
 - 历史文档里从 2026-11-18 初始提交 `84b627c` 沿用的“按 Ctrl+R 重载”说法没有实测依据，2026-12-30 已从各 README / 安装脚本中移除。
 
+## OpenCode Desktop 2.7.0（Rune）调查笔记
+
+- 2027-01-01 本机自动升级到 2.7.0（`%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.version` 为 `2.7.0`；服务端进程来自 `%APPDATA%\rune-opencode.stable\cli\2.7.0-x64-...`）。安装布局与 2.6.x 相同；`contract.json` 与 2.6.7 完全一致（仍为 `1.23`），`contract = "1.21"` 的窗口插件 manifest 无需改动。
+- `v2.6.7..v2.7.0` 的 Desktop 源码核对：`plugin_host/ui/slots.rs`、`ui/window_slots.rs`、`ui/overlays.rs`、`services/composer`、`shell/view/composer/keys.rs`、`shell/view/titlebar.rs` 的左侧顺序（菜单、原生 Home、搜索、自动化）和 `session.header` 槽位均没有破坏性改动；`opencode-plugin-runtime` / `plugin_host` 的变化主要是预编译/缓存、资源恢复、图片渲染与性能优化。`opencode-ui/src/keymap/mod.rs` 只把 `NoProject` / `project.none` 改为 `HomeFolder` / `project.home`，并把 `session.find.next` / `session.find.previous` 从隐藏项改为快捷键列表行；`prompt.*` 五个动作、默认键位和 `dispatch_prompt_key` 先于插件命令的顺序未变。
+- 2.7.0 release notes 中与本仓库插件相关的 Desktop 变化：长用户提示默认折叠、超过 16 KiB 或 200 行的粘贴转为文本附件（`composer_stage_pasted_text`）、Markdown 表格尺寸/重排改进、GPU 崩溃后回退 CPU 渲染、无障碍与 Windows/Linux 的 `F10`/左 `Alt` 菜单键处理、减少渲染包体与启动延迟；Core 侧移除 `webfetch` 工具改由 Code Mode `fetch()` 获取网页并新增 `opencode_api` 权限，但 `opencode-lsp` 的 `ctx.tool.namespace` / `tool.transform` / `execute.after` 与 `lsp.*` 工具仍正常（1.23 contract 未变）。
+- 实测对应关系：`enter-newline` 2.4.0 在 2.7.0 草稿里 `Enter` / `Shift+Enter` 均换行且不发送（键位仍是 `{"prompt.submit":"none"}`）；`composer-tab-lock` 的 `tab, shift+tab` 命令仍在 Rune 焦点遍历前被 `plugin_host::key` 消费；`net-proxy` 的 `AddComposerPill`（会话页 + 草稿页各一个）、`Popover.Toggle`、`home.main` 槽位与 RPC 正常；`session-directory` 的 `session.header` 按钮 + `Workspace.PickDirectoryAsync` 原生选择器正常；`session-overview` 启用后能打开任务全览（35 个会话）但固定 `left: 52` 覆盖层仍盖住原生 Home，保持可选、推荐不安装。
+- `Settings > Extensions > Plugins` 在 2.7.0 仍列出 7 个本地插件；4 个窗口插件为 On、`session-overview` 为 Off，`plugin_trust` 仍为 4 条，`plugin` 表仅 `session-overview enabled=0`。`opencode-cli.exe plugin list` 列出全部 7 个插件；服务日志 `%USERPROFILE%\.local\share\opencode\log\opencode.log` 中无本地插件加载错误。
+- 本机 `msys-shell` 的 `service.json` 仍停留在 2026-12-19（没有 `PROMPT_COMMAND`），导致 `verify.ps1 -Deep` 的 `Service PROMPT_COMMAND sources BASH_ENV` 失败；这是旧安装状态，新版本无关。`install.ps1` 明确禁止从 OpenCode 内置终端 / shell 工具运行（会重启后台服务），需要在普通终端重跑以补齐 `PROMPT_COMMAND`。
+
 ## 注意
 
-- 这些是 2.3.0–2.6.7 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
+- 这些是 2.3.0–2.7.0 的内部实现，不是稳定 API；升级后以实际安装包（或 `opencode-desktop.dll`）为准。
 - 不要把个人机器的绝对路径、token、日志内容提交到本仓库。
