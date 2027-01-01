@@ -99,8 +99,8 @@
 - 文档应说明 Desktop 2.5.1（Electron）与 2.6.1+（Rune）均受支持，低版本上 agent shell 与命令插值通过 wrapper 使用 MSYS2，内置持久终端在 2.6.3+ 才跟随全局 `shell`，以及卸载会整文件恢复配置的限制。
 - 两套 wrapper 应一致处理带引号的 PATH 条目、`\\?\` 长路径前缀和大小写不敏感去重。
 - wrapper 应为子进程提供 UTF-8 默认环境（`PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、`LANG=C.UTF-8`），不覆盖调用方已显式设置的同名变量。
-- wrapper 应在存在控制台时把输入/输出代码页临时切换为 UTF-8，并在退出时恢复原代码页。
-- `verify.ps1` 与 `tests/test.ps1` 应验证包装器设置的环境、参数转发、退出码、标准流和工作目录。
+- wrapper 应仅在标准输入与标准输出均为真实控制台句柄时把输入/输出代码页临时切换为 UTF-8 并在退出时恢复；管道或重定向场景不得修改控制台代码页。
+- `verify.ps1` 与 `tests/test.ps1` 应验证包装器设置的环境、参数转发、退出码、标准流和工作目录，且 stdin 不得带 BOM。
 - `tests/test.ps1` 应验证后台任务存活、异常终止后的进程清理，以及安装、卸载、升级清理和 wrapper 复用/重编流程。
 - `verify.ps1` 应断言配置与备份中没有旧 `msys-shell` 插件条目、旧状态文件和旧服务环境残留。
 - `tests/test.ps1` 应覆盖多编译器选择与 .NET 回退询问等交互分支。

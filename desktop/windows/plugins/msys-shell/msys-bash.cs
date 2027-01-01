@@ -105,6 +105,12 @@ internal static class MsysBashWrapper
     private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetFileType(IntPtr hFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint GetConsoleCP();
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -211,17 +217,22 @@ internal static class MsysBashWrapper
             si.hStdError = haveErr ? dupErr : IntPtr.Zero;
         }
 
-        uint previousInputCp = GetConsoleCP();
-        uint previousOutputCp = GetConsoleOutputCP();
+        uint previousInputCp = 0;
+        uint previousOutputCp = 0;
         bool changedInputCp = false;
         bool changedOutputCp = false;
-        if (previousOutputCp != 0 && previousOutputCp != 65001)
+        if (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE))
         {
-            changedOutputCp = SetConsoleOutputCP(65001);
-        }
-        if (previousInputCp != 0 && previousInputCp != 65001)
-        {
-            changedInputCp = SetConsoleCP(65001);
+            previousOutputCp = GetConsoleOutputCP();
+            if (previousOutputCp != 0 && previousOutputCp != 65001)
+            {
+                changedOutputCp = SetConsoleOutputCP(65001);
+            }
+            previousInputCp = GetConsoleCP();
+            if (previousInputCp != 0 && previousInputCp != 65001)
+            {
+                changedInputCp = SetConsoleCP(65001);
+            }
         }
 
         PROCESS_INFORMATION pi;
@@ -246,6 +257,15 @@ internal static class MsysBashWrapper
         CloseHandle(pi.hProcess);
         RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp);
         return unchecked((int)exitCode);
+    }
+
+    private static bool IsConsoleHandle(int which)
+    {
+        IntPtr handle = GetStdHandle(which);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) return false;
+        if (GetFileType(handle) != 2) return false;
+        uint mode;
+        return GetConsoleMode(handle, out mode);
     }
 
     private static void SetEnvDefault(string name, string value)

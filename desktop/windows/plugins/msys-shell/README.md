@@ -40,7 +40,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 echo "$BASH_VERSION"; type ls; type gcc
 ```
 
-shell 内默认以 UTF-8 输出：wrapper 在调用方未显式设置时补上 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` 和 `LANG=C.UTF-8`，并在运行期间把控制台代码页临时切换为 UTF-8、退出时恢复原代码页；不修改系统 ANSI 代码页、区域设置或注册表。
+shell 内默认以 UTF-8 输出：wrapper 在调用方未显式设置时补上 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` 和 `LANG=C.UTF-8`；这些变量只影响遵守它们的程序（Python/MSYS2 等）。wrapper 对标准输入/输出/错误只做字节转发，不增删 BOM。只有在标准输入和标准输出都是真实交互控制台时，wrapper 才会在运行期间临时把控制台代码页切到 UTF-8 并在退出时恢复；管道或重定向场景不改控制台代码页。它不修改系统 ANSI 代码页、区域设置或注册表，也不承诺修正 Windows PowerShell 5.1 子进程自己的编码行为——调用 PowerShell 5.1 的工具或测试需要自行按 UTF-8 无 BOM 写管道。
 
 在 `Settings` 的终端 Shell 菜单里改选其他 shell 会立即生效，本项不会把选择改回去。
 

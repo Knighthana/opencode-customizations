@@ -76,6 +76,12 @@
 - 不写评审回应、自我辩护或“不再用……”“修复了……”之类历史说明；
 - `tools/check-public.ps1` 对 Desktop 条目的 README 做章节白名单与上述实现词黑名单检查。
 
+## 编码边界
+
+数据文件继续用 `_compat.ps1` 的 `Write-Utf8Text`（UTF-8 无 BOM）；PowerShell 脚本保持 ASCII / `\uXXXX` 或 UTF-8 with BOM，不用 `Set-Content -Encoding UTF8`。子进程管道显式按 UTF-8 无 BOM 字节读写，不依赖调用方控制台代码页。
+
+wrapper 只在标准输入和标准输出都是真实交互控制台时临时切换控制台代码页，管道/重定向不改；标准流只做字节转发，不增删 BOM。
+
 ## 新增条目
 
 - [ ] 选对 target 目录（Desktop 先考虑 `shared/`；CLI / TUI 按 V1 / V2 分目录维护）。

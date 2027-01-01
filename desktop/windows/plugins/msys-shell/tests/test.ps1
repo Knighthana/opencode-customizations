@@ -120,12 +120,32 @@ function Test-ConfigHasLegacyPlugin([object]$Config) {
 }
 
 function Invoke-Child([string]$File, [string[]]$Arguments, [hashtable]$EnvVars = @{}, [string]$InputText = $null, [string]$WorkingDirectory = '') {
+    $argLine = Join-WindowsArguments $Arguments
+    $inputFile = $null
+    if ($null -ne $InputText) {
+        $inputFile = Join-Path ([IO.Path]::GetTempPath()) ("msys-shell-stdin-" + [Guid]::NewGuid().ToString('N') + '.bin')
+        [IO.File]::WriteAllBytes($inputFile, $script:Utf8NoBom.GetBytes($InputText))
+    }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $File
-    $psi.Arguments = (Join-WindowsArguments $Arguments)
+    if ($null -ne $inputFile) {
+        # ProcessStartInfo creates a StreamWriter for redirected stdin using
+        # Console.InputEncoding, which writes a UTF-8 BOM under CP 65001 on
+        # .NET Framework. Redirect a no-BOM temp file through cmd instead so
+        # stdin bytes never depend on the caller's encoding.
+        $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $inner = '"' + $File + '"'
+        if ($argLine) { $inner = $inner + ' ' + $argLine }
+        $psi.Arguments = '/d /s /c "' + $inner + ' < "' + $inputFile + '""'
+    }
+    else {
+        $psi.FileName = $File
+        $psi.Arguments = $argLine
+    }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $script:Utf8NoBom
+    $psi.StandardErrorEncoding = $script:Utf8NoBom
     if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
     $psi.EnvironmentVariables.Clear()
     $psi.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
@@ -134,23 +154,21 @@ function Invoke-Child([string]$File, [string[]]$Arguments, [hashtable]$EnvVars =
     foreach ($key in @($EnvVars.Keys)) {
         $psi.EnvironmentVariables[[string]$key] = [string]$EnvVars[$key]
     }
-    if ($null -ne $InputText) {
-        $psi.RedirectStandardInput = $true
+    try {
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $psi
+        [void]$process.Start()
+        $stdout = $process.StandardOutput.ReadToEnd()
+        $stderr = $process.StandardError.ReadToEnd()
+        $process.WaitForExit()
+        return [pscustomobject]@{
+            Code = $process.ExitCode
+            Out = $stdout.Trim()
+            Err = $stderr.Trim()
+        }
     }
-    $process = New-Object System.Diagnostics.Process
-    $process.StartInfo = $psi
-    [void]$process.Start()
-    if ($null -ne $InputText) {
-        $process.StandardInput.Write($InputText)
-        $process.StandardInput.Close()
-    }
-    $stdout = $process.StandardOutput.ReadToEnd()
-    $stderr = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
-    return [pscustomobject]@{
-        Code = $process.ExitCode
-        Out = $stdout.Trim()
-        Err = $stderr.Trim()
+    finally {
+        if ($inputFile) { Remove-Item -LiteralPath $inputFile -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -238,6 +256,11 @@ function Test-WrapperBehavior([string]$Wrapper, [string]$Label) {
     $stdinProbe = Invoke-Child $Wrapper @() @{} "printf '%s\n' stdin-ok; exit 3`n"
     Check "${Label}: wrapper with no args reads stdin" ($stdinProbe.Code -eq 3 -and $stdinProbe.Out -ceq 'stdin-ok') ("$($stdinProbe.Code) / $($stdinProbe.Out) / $($stdinProbe.Err)")
 
+    $stdinText = ([string][char]0x4E2D) + ([string][char]0x6587) + "`n"
+    $stdinBytesProbe = Invoke-Child $Wrapper @('-c', 'od -An -tx1') @{} $stdinText
+    $stdinHex = (($stdinBytesProbe.Out -split "`r?`n") | ForEach-Object { ($_ -replace '\s+', '') }) -join ''
+    Check "${Label}: stdin bytes stay UTF-8 without BOM" ($stdinBytesProbe.Code -eq 0 -and $stdinHex -ceq 'e4b8ade696870a') $stdinHex
+
     $cwd = Join-Path $root ("cwd-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $cwd | Out-Null
     try {
@@ -274,6 +297,8 @@ function Test-WrapperBehavior([string]$Wrapper, [string]$Label) {
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $script:Utf8NoBom
+        $psi.StandardErrorEncoding = $script:Utf8NoBom
         $psi.EnvironmentVariables.Clear()
         $psi.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
         $psi.EnvironmentVariables['USERPROFILE'] = $env:USERPROFILE

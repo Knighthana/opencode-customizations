@@ -418,6 +418,15 @@ static int QuoteArgumentW(WideBuffer *out, const wchar_t *value)
     return BufferAppendN(out, L"\"", 1);
 }
 
+static int IsConsoleHandle(DWORD which)
+{
+    HANDLE handle = GetStdHandle(which);
+    if (handle == NULL || handle == INVALID_HANDLE_VALUE) return 0;
+    if (GetFileType(handle) != FILE_TYPE_CHAR) return 0;
+    DWORD mode = 0;
+    return GetConsoleMode(handle, &mode) != 0;
+}
+
 static HANDLE DuplicateStd(DWORD which)
 {
     HANDLE source = GetStdHandle(which);
@@ -514,15 +523,19 @@ int wmain(int argc, wchar_t **argv)
         si.hStdError = hErr ? hErr : NULL;
     }
 
-    UINT previousInputCp = GetConsoleCP();
-    UINT previousOutputCp = GetConsoleOutputCP();
+    UINT previousInputCp = 0;
+    UINT previousOutputCp = 0;
     BOOL changedInputCp = FALSE;
     BOOL changedOutputCp = FALSE;
-    if (previousOutputCp != 0 && previousOutputCp != CP_UTF8) {
-        changedOutputCp = SetConsoleOutputCP(CP_UTF8) != 0;
-    }
-    if (previousInputCp != 0 && previousInputCp != CP_UTF8) {
-        changedInputCp = SetConsoleCP(CP_UTF8) != 0;
+    if (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE)) {
+        previousOutputCp = GetConsoleOutputCP();
+        if (previousOutputCp != 0 && previousOutputCp != CP_UTF8) {
+            changedOutputCp = SetConsoleOutputCP(CP_UTF8) != 0;
+        }
+        previousInputCp = GetConsoleCP();
+        if (previousInputCp != 0 && previousInputCp != CP_UTF8) {
+            changedInputCp = SetConsoleCP(CP_UTF8) != 0;
+        }
     }
 
     BOOL started = CreateProcessW(bashPath, commandLine.data, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
