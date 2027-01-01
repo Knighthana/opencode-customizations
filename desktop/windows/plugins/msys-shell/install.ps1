@@ -525,9 +525,9 @@ if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
 }
 $versionInfo = ConvertFrom-JsonHashtable (Read-Utf8Text $versionPath)
 $expectedAbi = [int]$versionInfo['abi']
-$expectedBuild = [int]$versionInfo['build']
+$expectedVersion = [string]$versionInfo['version']
 $hostArch = Get-HostArchitecture
-$plan = Get-WrapperPlan -Config $config -Bash $bash -Msystem $msystemValue -ExpectedAbi $expectedAbi -ExpectedBuild $expectedBuild -HostArch $hostArch
+$plan = Get-WrapperPlan -Config $config -Bash $bash -Msystem $msystemValue -ExpectedAbi $expectedAbi -ExpectedVersion $expectedVersion -HostArch $hostArch
 
 try {
 
@@ -648,7 +648,7 @@ $logData = [ordered]@{
     legacyFilesRemoved    = @($legacyFilesRemoved)
     wrapperMode           = $plan.Mode
     wrapperAbi            = $plan.Abi
-    wrapperBuild          = $plan.Build
+    wrapperVersion        = $plan.Version
     wrapperArch           = $plan.Arch
     wrapperSha256         = $plan.Sha256
     wrapperSource         = $plan.Source
@@ -672,7 +672,7 @@ Write-Host "msys-shell: installed."
 Write-Host "  bash   : $bash"
 Write-Host "  MSYSTEM: $msystemValue"
 Write-Host "  shell  : $wrapperPath"
-Write-Host ("  wrapper: {0} (abi={1} build={2}, {3})" -f $plan.Mode, $plan.Abi, $plan.Build, $plan.Arch)
+Write-Host ("  wrapper: {0} (abi={1} version={2}, {3})" -f $plan.Mode, $plan.Abi, $plan.Version, $plan.Arch)
 if ($plan.Mode -like 'compiled-*') {
     Write-Host ("  compiler: {0} ({1})" -f $plan.Compiler, $plan.CompilerVersion)
     if ($plan.RebuildReason) { Write-Host ("  rebuild : {0}" -f $plan.RebuildReason) }

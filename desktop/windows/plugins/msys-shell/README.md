@@ -40,6 +40,8 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 echo "$BASH_VERSION"; type ls; type gcc
 ```
 
+shell 内默认以 UTF-8 输出：wrapper 在调用方未显式设置时补上 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` 和 `LANG=C.UTF-8`，并在运行期间把控制台代码页临时切换为 UTF-8、退出时恢复原代码页；不修改系统 ANSI 代码页、区域设置或注册表。
+
 在 `Settings` 的终端 Shell 菜单里改选其他 shell 会立即生效，本项不会把选择改回去。
 
 ## 限制

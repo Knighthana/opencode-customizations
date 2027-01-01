@@ -28,7 +28,7 @@
 #include <wctype.h>
 
 #define MSYS_BASH_ABI 1
-#define MSYS_BASH_BUILD 2
+#define MSYS_BASH_VERSION "1.0.0"
 
 static BOOL WINAPI CtrlHandler(DWORD ctrlType)
 {
@@ -364,6 +364,13 @@ static wchar_t *BuildPath(const wchar_t *prefix)
     return buffer.data;
 }
 
+static void SetEnvDefaultW(const wchar_t *name, const wchar_t *value)
+{
+    if (GetEnvironmentVariableW(name, NULL, 0) == 0) {
+        SetEnvironmentVariableW(name, value);
+    }
+}
+
 static void ReplaceSlashes(wchar_t *path)
 {
     for (; *path; path++) {
@@ -428,7 +435,7 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc == 2 && wcscmp(argv[1], L"--msys-bash-info") == 0) {
         char info[64];
-        sprintf(info, "abi=%d\nbuild=%d\n", MSYS_BASH_ABI, MSYS_BASH_BUILD);
+        sprintf(info, "abi=%d\nversion=%s\n", MSYS_BASH_ABI, MSYS_BASH_VERSION);
         WriteFd(GetStdHandle(STD_OUTPUT_HANDLE), info);
         return 0;
     }
@@ -471,6 +478,9 @@ int wmain(int argc, wchar_t **argv)
     SetEnvironmentVariableW(L"MSYSTEM", msystem);
     SetEnvironmentVariableW(L"CHERE_INVOKING", L"1");
     SetEnvironmentVariableW(L"PATH", path);
+    SetEnvDefaultW(L"PYTHONUTF8", L"1");
+    SetEnvDefaultW(L"PYTHONIOENCODING", L"utf-8");
+    SetEnvDefaultW(L"LANG", L"C.UTF-8");
     free(path);
     free(msystem);
 
@@ -505,6 +515,17 @@ int wmain(int argc, wchar_t **argv)
         si.hStdError = hErr ? hErr : NULL;
     }
 
+    UINT previousInputCp = GetConsoleCP();
+    UINT previousOutputCp = GetConsoleOutputCP();
+    BOOL changedInputCp = FALSE;
+    BOOL changedOutputCp = FALSE;
+    if (previousOutputCp != 0 && previousOutputCp != CP_UTF8) {
+        changedOutputCp = SetConsoleOutputCP(CP_UTF8) != 0;
+    }
+    if (previousInputCp != 0 && previousInputCp != CP_UTF8) {
+        changedInputCp = SetConsoleCP(CP_UTF8) != 0;
+    }
+
     BOOL started = CreateProcessW(bashPath, commandLine.data, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
     DWORD startError = started ? 0 : GetLastError();
     if (hIn) CloseHandle(hIn);
@@ -515,6 +536,8 @@ int wmain(int argc, wchar_t **argv)
         wchar_t message[32768];
         _snwprintf(message, 32767, L"[msys-bash] could not start %ls (Win32 error %lu)\n", bashPath, (unsigned long)startError);
         WriteErrW(message);
+        if (changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
+        if (changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
         free(bashPath);
         return 1;
     }
@@ -524,6 +547,8 @@ int wmain(int argc, wchar_t **argv)
     DWORD exitCode = 1;
     GetExitCodeProcess(pi.hProcess, &exitCode);
     CloseHandle(pi.hProcess);
+    if (changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
+    if (changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
     free(bashPath);
     return (int)exitCode;
 }

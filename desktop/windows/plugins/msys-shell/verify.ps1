@@ -142,7 +142,7 @@ $logDetail = 'missing'
 if (Test-Path -LiteralPath $logPath) {
     try {
         $log = ConvertFrom-JsonHashtable (Read-Utf8Text $logPath)
-        $logOk = $log.Contains('version') -and $log.Contains('configExisted') -and $log.Contains('files') -and $log.Contains('changedKeys') -and $log.Contains('wrapperMode') -and $log.Contains('wrapperAbi') -and $log.Contains('wrapperBuild')
+        $logOk = $log.Contains('version') -and $log.Contains('configExisted') -and $log.Contains('files') -and $log.Contains('changedKeys') -and $log.Contains('wrapperMode') -and $log.Contains('wrapperAbi') -and $log.Contains('wrapperVersion')
         $logDetail = if ($logOk) { 'install log present' } else { 'missing log fields' }
     }
     catch {
@@ -220,29 +220,33 @@ if ($wrapperOk -and $bash -and $msystem) {
 if ($wrapperOk) {
     $versionPath = Join-Path $pluginDir 'wrapper-version.json'
     $expectedAbi = -1
-    $expectedBuild = -1
+    $expectedVersion = ''
     if (Test-Path -LiteralPath $versionPath -PathType Leaf) {
         try {
             $versionInfo = ConvertFrom-JsonHashtable (Read-Utf8Text $versionPath)
             $expectedAbi = [int]$versionInfo['abi']
-            $expectedBuild = [int]$versionInfo['build']
+            $expectedVersion = [string]$versionInfo['version']
         } catch {}
     }
     $infoProbe = Invoke-WrapperProbe $wrapper @('--msys-bash-info')
     $actualAbi = -1
-    $actualBuild = -1
+    $actualVersion = ''
     foreach ($line in ($infoProbe.Out -split "`r?`n")) {
         $eq = $line.IndexOf('=')
         if ($eq -le 0) { continue }
         $key = $line.Substring(0, $eq).Trim().ToLowerInvariant()
         $value = $line.Substring($eq + 1).Trim()
-        $parsed = 0
-        if ([int]::TryParse($value, [ref]$parsed)) {
-            if ($key -eq 'abi') { $actualAbi = $parsed }
-            elseif ($key -eq 'build') { $actualBuild = $parsed }
+        if ($key -eq 'abi') {
+            $parsed = 0
+            if ([int]::TryParse($value, [ref]$parsed)) { $actualAbi = $parsed }
         }
+        elseif ($key -eq 'version') { $actualVersion = $value }
     }
-    Add-Check 'Wrapper reports compatible ABI and build' ($infoProbe.Code -eq 0 -and $expectedAbi -gt 0 -and $actualAbi -eq $expectedAbi -and $actualBuild -ge $expectedBuild) ("abi=$actualAbi build=$actualBuild expected abi=$expectedAbi build>=$expectedBuild")
+    $versionOk = $false
+    if ($expectedVersion -match '^\d+\.\d+\.\d+$' -and $actualVersion -match '^\d+\.\d+\.\d+$') {
+        try { $versionOk = ([version]$actualVersion).CompareTo([version]$expectedVersion) -ge 0 } catch { $versionOk = $false }
+    }
+    Add-Check 'Wrapper reports compatible ABI and version' ($infoProbe.Code -eq 0 -and $expectedAbi -gt 0 -and $actualAbi -eq $expectedAbi -and $versionOk) ("abi=$actualAbi version=$actualVersion expected abi=$expectedAbi version>=$expectedVersion")
 }
 
 if ($Deep -and $wrapperOk) {

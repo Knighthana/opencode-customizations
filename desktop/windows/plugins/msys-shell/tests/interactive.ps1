@@ -97,7 +97,7 @@ try {
         function Get-Msys2Compilers { param($MsysRoot, $HostArch, $Msystem) return @($script:RealGcc) }
         $script:RealGcc = $realGcc
         $script:Rebuild = $true
-        $plan = Get-WrapperPlan -Config ([ordered]@{}) -Bash $BashPath -Msystem 'UCRT64' -ExpectedAbi 1 -ExpectedBuild 1 -HostArch 'x64'
+        $plan = Get-WrapperPlan -Config ([ordered]@{}) -Bash $BashPath -Msystem 'UCRT64' -ExpectedAbi 1 -ExpectedVersion '1.0.0' -HostArch 'x64'
         try {
             Check 'explicit rebuild compiles and records reason' ($plan.Mode -eq 'compiled-msys2' -and [string]$plan.RebuildReason -match 'explicit -Rebuild' -and (Test-Path -LiteralPath $plan.SourcePath -PathType Leaf))
         }

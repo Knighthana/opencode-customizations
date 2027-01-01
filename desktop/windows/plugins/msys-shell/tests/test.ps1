@@ -166,16 +166,24 @@ function Test-PathParsing([string]$Wrapper, [string]$Label) {
 }
 
 function Test-WrapperBehavior([string]$Wrapper, [string]$Label) {
-    $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$MSYSTEM"; printf "%s\n" "${CHERE_INVOKING:-unset}"; printf "%s\n" "${BASH_ENV:-unset}"; printf "%s\n" "${PROMPT_COMMAND:-unset}"; printf "%s\n" "$PATH"; command -v ls; command -v cmd.exe')
+    $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$MSYSTEM"; printf "%s\n" "${CHERE_INVOKING:-unset}"; printf "%s\n" "${BASH_ENV:-unset}"; printf "%s\n" "${PROMPT_COMMAND:-unset}"; printf "%s\n" "$PATH"; command -v ls; command -v cmd.exe; printf "%s\n" "${PYTHONUTF8:-unset}"; printf "%s\n" "${PYTHONIOENCODING:-unset}"; printf "%s\n" "${LANG:-unset}"')
     $lines = @($probe.Out -split "`r?`n")
     $envLines = $lines[0..3]
     $pathLine = if ($lines.Count -gt 4) { $lines[4] } else { '' }
     $lsLine = if ($lines.Count -gt 5) { $lines[5] } else { '' }
     $cmdLine = if ($lines.Count -gt 6) { $lines[6] } else { '' }
+    $pythonUtf8Line = if ($lines.Count -gt 7) { $lines[7] } else { '' }
+    $pythonIoLine = if ($lines.Count -gt 8) { $lines[8] } else { '' }
+    $langLine = if ($lines.Count -gt 9) { $lines[9] } else { '' }
     Check "${Label}: wrapper exits and sets MSYSTEM" ($probe.Code -eq 0 -and $envLines[0] -ceq 'UCRT64') ("$($envLines -join ' | ') / $($probe.Err)")
     Check "${Label}: wrapper sets CHERE_INVOKING and leaves BASH_ENV/PROMPT_COMMAND unset" ($envLines[1] -ceq '1' -and $envLines[2] -ceq 'unset' -and $envLines[3] -ceq 'unset') ($envLines -join ' | ')
     Check "${Label}: wrapper builds POSIX toolchain PATH" ($pathLine.StartsWith('/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:')) $pathLine
     Check "${Label}: wrapper finds ls and converted cmd.exe" ($lsLine -match '(^|/)ls(\.exe)?$' -and $cmdLine -match 'cmd\.exe$') ("$lsLine / $cmdLine")
+    Check "${Label}: wrapper sets UTF-8 environment defaults" ($pythonUtf8Line -ceq '1' -and $pythonIoLine -ceq 'utf-8' -and $langLine -ceq 'C.UTF-8') ("$pythonUtf8Line / $pythonIoLine / $langLine")
+
+    $overrideProbe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$PYTHONUTF8"; printf "%s\n" "$PYTHONIOENCODING"; printf "%s\n" "$LANG"') @{ PYTHONUTF8 = '0'; PYTHONIOENCODING = 'latin-1'; LANG = 'C' }
+    $overrideLines = @($overrideProbe.Out -split "`r?`n")
+    Check "${Label}: wrapper preserves caller UTF-8 environment overrides" ($overrideProbe.Code -eq 0 -and $overrideLines.Count -ge 3 -and $overrideLines[0] -ceq '0' -and $overrideLines[1] -ceq 'latin-1' -and $overrideLines[2] -ceq 'C') ($overrideLines -join ' / ')
 
     $argProbe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$1"; exit 7', '--', 'a b"c')
     Check "${Label}: wrapper preserves quoted arguments and exit code" ($argProbe.Out -ceq 'a b"c' -and $argProbe.Code -eq 7) ("$($argProbe.Out) / $($argProbe.Code)")
@@ -259,11 +267,11 @@ try {
     $backupBytes = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json.msys-shell.bak'))
     Check 'install keeps schema/model/plugins' ($config['$schema'] -eq 'https://opencode.ai/config.json' -and $config['model'] -eq 'test/model' -and (@($config['plugins']) -contains 'C:/keep/other-plugin'))
     Check 'install does not register a plugin entry' (@($config['plugins']).Count -eq 1)
-    Check 'install sets shell to wrapper' ($wrapper -match 'msys-bash-a\d+-b\d+-[0-9a-f]{12}\.exe$' -and (Test-Path -LiteralPath $wrapper -PathType Leaf))
+    Check 'install sets shell to wrapper' ($wrapper -match 'msys-bash-a\d+-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$' -and (Test-Path -LiteralPath $wrapper -PathType Leaf))
     Check 'install writes per-wrapper conf' (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($wrapper, '.conf')) -PathType Leaf)
     Check 'backup is byte-identical to original config' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String($backupBytes))
     Check 'install log records backup/files/previous shell' ($log['version'] -eq 3 -and $log['configExisted'] -eq $true -and $log['backup'] -and @($log['changedKeys']) -contains 'shell' -and $log['previousShell']['present'] -eq $true -and $log['previousShell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe' -and @($log['files']).Count -ge 2)
-    Check 'install compiles wrapper locally' ($log['wrapperMode'] -match '^compiled-(msys2|dotnet)$' -and $log['wrapperSource'] -in @('msys-bash.c', 'msys-bash.cs') -and [int]$log['wrapperAbi'] -ge 1 -and [int]$log['wrapperBuild'] -ge 1 -and [bool]$log['wrapperCompiler'] -and [bool]$log['wrapperCompilerVersion'])
+    Check 'install compiles wrapper locally' ($log['wrapperMode'] -match '^compiled-(msys2|dotnet)$' -and $log['wrapperSource'] -in @('msys-bash.c', 'msys-bash.cs') -and [int]$log['wrapperAbi'] -ge 1 -and ([string]$log['wrapperVersion']) -match '^\d+\.\d+\.\d+$' -and [bool]$log['wrapperCompiler'] -and [bool]$log['wrapperCompilerVersion'])
     Check 'installed wrapper hash matches log' ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash.ToLowerInvariant() -eq [string]$log['wrapperSha256'])
     Test-WrapperBehavior $wrapper 'main install'
     Test-PathParsing $wrapper 'installed wrapper'
@@ -334,7 +342,7 @@ try {
     $freshDir = Join-Path $root 'config-fresh'
     & $install -ConfigDir $freshDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
     $freshLog = Get-Log $freshDir
-    Check 'fresh install creates config with shell' ((Read-ConfigFrom $freshDir)['shell'] -match 'msys-bash-a\d+-b\d+-[0-9a-f]{12}\.exe$')
+    Check 'fresh install creates config with shell' ((Read-ConfigFrom $freshDir)['shell'] -match 'msys-bash-a\d+-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$')
     Check 'fresh install log says config did not exist' ($freshLog['configExisted'] -eq $false -and $null -eq $freshLog['backup'])
     & $install -ConfigDir $freshDir -Uninstall | Out-Null
     Check 'fresh uninstall removes created config' (-not (Test-Path -LiteralPath (Join-Path $freshDir 'opencode.json')))
@@ -437,6 +445,12 @@ try {
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pluginDir 'verify.ps1') -ConfigDir $dotnetDir | Out-Null
         Check 'verify passes on csc AnyCPU wrapper' ($LASTEXITCODE -eq 0)
         Test-PathParsing $dotnetShell 'dotnet AnyCPU wrapper'
+        $dotnetEnv = Invoke-Child $dotnetShell @('-c', 'printf "%s\n" "${PYTHONUTF8:-unset}"; printf "%s\n" "${PYTHONIOENCODING:-unset}"; printf "%s\n" "${LANG:-unset}"')
+        $dotnetEnvLines = @($dotnetEnv.Out -split "`r?`n")
+        Check 'dotnet AnyCPU wrapper sets UTF-8 environment defaults' ($dotnetEnv.Code -eq 0 -and $dotnetEnvLines.Count -ge 3 -and $dotnetEnvLines[0] -ceq '1' -and $dotnetEnvLines[1] -ceq 'utf-8' -and $dotnetEnvLines[2] -ceq 'C.UTF-8') ($dotnetEnvLines -join ' / ')
+        $dotnetOverride = Invoke-Child $dotnetShell @('-c', 'printf "%s\n" "$PYTHONUTF8"; printf "%s\n" "$PYTHONIOENCODING"; printf "%s\n" "$LANG"') @{ PYTHONUTF8 = '0'; PYTHONIOENCODING = 'latin-1'; LANG = 'C' }
+        $dotnetOverrideLines = @($dotnetOverride.Out -split "`r?`n")
+        Check 'dotnet AnyCPU wrapper preserves caller UTF-8 overrides' ($dotnetOverride.Code -eq 0 -and $dotnetOverrideLines.Count -ge 3 -and $dotnetOverrideLines[0] -ceq '0' -and $dotnetOverrideLines[1] -ceq 'latin-1' -and $dotnetOverrideLines[2] -ceq 'C') ($dotnetOverrideLines -join ' / ')
         & $install -ConfigDir $dotnetDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -CscPath $csc | Out-Null
         $cscOnlyLog = Get-Log $dotnetDir
         Check '-CscPath alone implies rebuild instead of reuse' ($cscOnlyLog['wrapperMode'] -eq 'compiled-dotnet' -and [string]$cscOnlyLog['wrapperRebuildReason'] -match 'CscPath')

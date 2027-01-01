@@ -26,7 +26,7 @@ using System.Text;
 internal static class MsysBashWrapper
 {
     private const int WrapperAbi = 1;
-    private const int WrapperBuild = 2;
+    private const string WrapperVersion = "1.0.0";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO
@@ -105,11 +105,23 @@ internal static class MsysBashWrapper
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetConsoleCP();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetConsoleOutputCP();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleCP(uint wCodePageID);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetConsoleOutputCP(uint wCodePageID);
+
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--msys-bash-info")
         {
-            Console.Out.Write("abi=" + WrapperAbi + "\nbuild=" + WrapperBuild + "\n");
+            Console.Out.Write("abi=" + WrapperAbi + "\nversion=" + WrapperVersion + "\n");
             return 0;
         }
 
@@ -175,6 +187,9 @@ internal static class MsysBashWrapper
         Environment.SetEnvironmentVariable("MSYSTEM", msystem);
         Environment.SetEnvironmentVariable("CHERE_INVOKING", "1");
         Environment.SetEnvironmentVariable("PATH", pathBuilder.ToString());
+        SetEnvDefault("PYTHONUTF8", "1");
+        SetEnvDefault("PYTHONIOENCODING", "utf-8");
+        SetEnvDefault("LANG", "C.UTF-8");
 
         string bashWin = bashPath.Replace('/', '\\');
         string commandLine = QuoteArgument(bashWin);
@@ -197,6 +212,19 @@ internal static class MsysBashWrapper
             si.hStdError = haveErr ? dupErr : IntPtr.Zero;
         }
 
+        uint previousInputCp = GetConsoleCP();
+        uint previousOutputCp = GetConsoleOutputCP();
+        bool changedInputCp = false;
+        bool changedOutputCp = false;
+        if (previousOutputCp != 0 && previousOutputCp != 65001)
+        {
+            changedOutputCp = SetConsoleOutputCP(65001);
+        }
+        if (previousInputCp != 0 && previousInputCp != 65001)
+        {
+            changedInputCp = SetConsoleCP(65001);
+        }
+
         PROCESS_INFORMATION pi;
         StringBuilder mutableCommandLine = new StringBuilder(commandLine);
         bool started = CreateProcessW(bashWin, mutableCommandLine, IntPtr.Zero, IntPtr.Zero, true,
@@ -208,6 +236,7 @@ internal static class MsysBashWrapper
         if (!started)
         {
             Console.Error.WriteLine("[msys-bash] could not start " + bashPath + " (Win32 error " + startError + ")");
+            RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp);
             return 1;
         }
 
@@ -216,7 +245,22 @@ internal static class MsysBashWrapper
         uint exitCode;
         if (!GetExitCodeProcess(pi.hProcess, out exitCode)) exitCode = 1;
         CloseHandle(pi.hProcess);
+        RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp);
         return unchecked((int)exitCode);
+    }
+
+    private static void SetEnvDefault(string name, string value)
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)))
+        {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    private static void RestoreConsoleCodePages(uint previousInputCp, uint previousOutputCp, bool changedInputCp, bool changedOutputCp)
+    {
+        if (changedOutputCp && GetConsoleOutputCP() == 65001) SetConsoleOutputCP(previousOutputCp);
+        if (changedInputCp && GetConsoleCP() == 65001) SetConsoleCP(previousInputCp);
     }
 
     private static bool DuplicateStdHandle(int which, out IntPtr duplicate)
