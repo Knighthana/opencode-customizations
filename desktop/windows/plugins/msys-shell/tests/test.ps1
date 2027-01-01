@@ -1,7 +1,9 @@
 # Installer / rollback / wrapper behavior tests for msys-shell.
 # Uses temporary config directories and an offline discovery file, so it never
 # touches the real OpenCode config or background service. Wrapper behavior is
-# exercised against a real MSYS2 bash.
+# exercised against a real MSYS2 bash, discovered the same way as install.ps1:
+# MSYS2_BASH_PATH / MSYS2_ROOT, PATH entries ending in usr\bin, or common
+# per-user/per-machine install roots.
 #
 #   powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 #   pwsh        -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
@@ -21,11 +23,30 @@ function Find-TestBash {
     $candidates = New-Object System.Collections.Generic.List[string]
     if ($env:MSYS2_BASH_PATH) { $candidates.Add($env:MSYS2_BASH_PATH) }
     if ($env:MSYS2_ROOT) { $candidates.Add((Join-Path $env:MSYS2_ROOT 'usr\bin\bash.exe')) }
-    $candidates.Add('C:\msys64\usr\bin\bash.exe')
+    if ($env:PATH) {
+        foreach ($entry in ($env:PATH -split ';')) {
+            $dir = $entry.Trim().Trim('"')
+            if (-not $dir) { continue }
+            try {
+                $dir = [Environment]::ExpandEnvironmentVariables($dir)
+                if (-not [IO.Path]::IsPathRooted($dir)) { continue }
+                $dir = [IO.Path]::GetFullPath($dir)
+            }
+            catch { continue }
+            $leaf = Split-Path -Leaf $dir
+            $parentLeaf = Split-Path -Leaf (Split-Path -Parent $dir)
+            if ($leaf -ine 'bin' -or $parentLeaf -ine 'usr') { continue }
+            $candidates.Add((Join-Path $dir 'bash.exe'))
+        }
+    }
+    if ($env:SystemDrive) { $candidates.Add((Join-Path $env:SystemDrive 'msys64\usr\bin\bash.exe')) }
+    if ($env:LOCALAPPDATA) { $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\msys64\usr\bin\bash.exe')) }
+    if ($env:ProgramFiles) { $candidates.Add((Join-Path $env:ProgramFiles 'msys64\usr\bin\bash.exe')) }
+    if (${env:ProgramFiles(x86)}) { $candidates.Add((Join-Path ${env:ProgramFiles(x86)} 'msys64\usr\bin\bash.exe')) }
     foreach ($candidate in $candidates) {
         if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
     }
-    throw 'MSYS2 bash.exe not found for behavior tests. Set MSYS2_BASH_PATH or install MSYS2.'
+    throw 'MSYS2 bash.exe not found for behavior tests. Add MSYS2 usr\bin to PATH, install to a common location, or set MSYS2_BASH_PATH / MSYS2_ROOT.'
 }
 
 function ConvertTo-MsysPath([string]$WinPath) {

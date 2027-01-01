@@ -1,10 +1,10 @@
 # msys-shell
 
-让 OpenCode Desktop 在 Windows 上用 MSYS2 bash 运行 agent shell 命令；Desktop 2.6.3+ 的内置终端也跟随全局 `shell` 配置。命令在当前项目目录执行，可用的工具链由 `MSYSTEM` 决定（默认 UCRT64），Windows 原生工具仍可从 bash 调用。
+让 OpenCode Desktop 在 Windows 上用 MSYS2 bash 运行 agent shell 命令；支持 Desktop 2.5.1（Electron）和 2.6.1+（Rune）。低版本上 agent shell 与命令插值通过 wrapper 使用 MSYS2；Desktop 2.6.3+ 的内置终端也跟随全局 `shell` 配置。命令在当前项目目录执行，可用的工具链由 `MSYSTEM` 决定（默认 UCRT64），Windows 原生工具仍可从 bash 调用。
 
 ## 要求
 
-- Windows + OpenCode Desktop 2.6.1 或更新版本（2.6.1 的内置持久终端不读取 `shell` 配置，agent shell 仍可用）；
+- Windows + OpenCode Desktop 2.5.1（Electron）或 2.6.1+（Rune）；
 - 已安装 MSYS2，能找到 `usr\bin\bash.exe`；
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+；
 - 首次安装或重新编译时需要 MSYS2 的 gcc/clang/cc，或按提示使用 Windows 自带的 .NET Framework 编译器；ARM64 的 MSYS2 编译只使用 CLANGARM64，找不到时可按询问回退 .NET。
@@ -45,7 +45,7 @@ echo "$BASH_VERSION"; type ls; type gcc
 ## 限制
 
 - 仅支持 Windows + MSYS2；不自动改写 `opencode.jsonc`，已有该文件时会提示先合并到 `opencode.json`。
-- 桌面 2.6.1 的内置持久终端不读取全局 `shell`；2.6.3+ 才跟随。
+- 低版本（含 Desktop 2.5.1 / 2.6.1）的 agent shell 与命令插值通过 wrapper 使用 MSYS2，但内置持久终端不跟随全局 `shell`；2.6.3+ 才跟随。
 - GUI 的终端 Shell 菜单会把本项显示为一个自定义路径条目。
 - wrapper 在本机编译且未做 Authenticode 签名；ARM64 的 MSYS2 编译只使用 CLANGARM64，找不到时可按询问回退 .NET。
 - 卸载会恢复安装前的整份 `opencode.json`，安装后手动对同一文件所做的其他修改也会被一并恢复。

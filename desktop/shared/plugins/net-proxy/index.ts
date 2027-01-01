@@ -12,7 +12,7 @@
  * Switch state (shared with the GUI and the CLI script):
  *   %USERPROFILE%\.config\opencode\net-proxy.json   (or $XDG_CONFIG_HOME/opencode)
  *
- *   { "mode": "auto" | "proxy" | "direct", "upstream": "http://127.0.0.1:7890" }
+ *   { "mode": "auto" | "proxy" | "direct", "upstream": "http://localhost:<PROXY_PORT>" }
  *
  *   auto    do not manage; leave whatever the process inherited
  *   proxy   force HTTP_PROXY/HTTPS_PROXY/ALL_PROXY to `upstream`
@@ -43,7 +43,8 @@ const KEYS = [
   "all_proxy",
 ] as const
 
-const DEFAULT_UPSTREAM = "http://127.0.0.1:7890"
+// No baked-in proxy port: users point this at their local proxy in net-proxy.json.
+const DEFAULT_UPSTREAM = "http://localhost"
 const PROBE_TIMEOUT_MS = 1500
 
 type Mode = "auto" | "proxy" | "direct"

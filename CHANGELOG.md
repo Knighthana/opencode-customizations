@@ -2,21 +2,16 @@
 
 ## msys-shell — 2027-01-01
 
-- Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本把全局 `shell` 指向生成的包装器，不再注册服务端插件，不注入工具说明或额外上下文，也不修改后台服务环境。
-- 包装器设置 `MSYSTEM`、`CHERE_INVOKING` 和 POSIX `PATH`；正常命令结束后显式启动的后台任务继续运行；OpenCode 中止命令时由宿主终止整个 wrapper/bash 进程树。
-- 安装先检查再修改配置，只改 `shell` 并保留安装前备份和安装日志；卸载整文件恢复配置并清理生成文件。首次安装会刷新无主旧备份；从生成的 shell 内卸载遇到文件占用时保留恢复记录，之后可在普通终端重跑清理；安装失败时保留日志供手动撤销。
-- 从旧版升级时自动移除指向 `msys-shell` 的旧插件条目，并清理旧状态文件、旧服务环境变量和旧 wrapper 残留，避免升级后重复加载或残留配置。
-- wrapper 在本机编译：按 MSYS2 的 gcc/clang/cc 选择编译器，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，ABI/构建版本不兼容或显式要求重编时重新编译。修复带引号 PATH 条目、`\\?\` 长路径和大小写去重，构建版本升到 2，旧 wrapper 会自动更新。
+- Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本只把全局 `shell` 指向生成的 wrapper，不再注册服务端插件，也不修改服务环境或注入工具说明/模型上下文。
+- 安装前完成检查，只修改 `shell` 并保留备份和安装日志；卸载整文件恢复配置并清理生成文件；从旧版升级时清理旧插件条目、旧状态文件、旧服务环境变量和旧 wrapper 残留。
+- wrapper 在本机编译，优先使用 MSYS2 gcc/clang/cc，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，ABI/构建版本不兼容或显式重编时重新编译。构建版本升到 2，修复带引号 PATH、`\\?\` 长路径和大小写去重。
+- 验证：`tests/test.ps1` 64 通过，`verify.ps1 -Deep` 全 PASS。
 
 ## Desktop 2.7.0 — 2027-01-01（本机升级复核）
 
-- 2027-01-01 本机自动升级到 OpenCode Desktop / CLI **2.7.0**（Windows）；拉取内层仓库时 `origin/master` 与本地 `632944a` 一致，没有新的远端提交或 merge 冲突。
-- 对照 `v2.6.7..v2.7.0` 上游源码：`opencode-plugin-spec/contract.json` 仍为 `1.23` 且与 2.6.7 完全相同；`plugin_host/ui/slots.rs`、`window_slots.rs`、`overlays.rs`、`services/composer`、`shell/view/composer/keys.rs`、`titlebar` 左侧顺序和 `session.header` 槽位均无破坏性改动；`keymap` 只改 `project.none`→`project.home` 与查找下一个/上一个快捷键列表。**没有插件因 2.7.0 出现新的不兼容。**
-- 实际复核 7 个本地插件：`Settings > Extensions > Plugins` 中 `composer-tab-lock`、`enter-newline`、`net-proxy` 2.1.0、`session-directory` 为 On，`session-overview` 保持 Off，`plugin_trust` 4 条不变；`enter-newline` 的 `Enter`/`Shift+Enter` 换行（`settings.v3.keybinds` 仍为 `{"prompt.submit":"none"}`）、`composer-tab-lock` 的 Tab 留焦、`net-proxy` 会话/草稿/Home 胶囊与弹出菜单、`session-directory` 原生目录选择器、`opencode-lsp` 的 `tools.lsp.servers`、`msys-shell` agent shell（MSYS2 bash 5.3.20 / UCRT64 / gcc）均实测正常；`opencode-lsp` `lsp/tests/run.ps1` 13 通过 / 1 跳过（TS tsserver 未 bootstrap），`msys-shell/tests/test.ps1` 41 通过。
-- `session-overview` 1.0.1 临时启用复核：任务全览对话框仍可打开并管理 35 个会话，但固定 `left: 52` 覆盖原生 Home 并占用 `Alt+Home`，仍按 2.6.3+ 版本分配为可选、推荐不安装；复核后恢复 Off（`plugin` 表 `enabled=0`，trust 仍 4 条）。
-- `msys-shell/verify.ps1 -Deep` 唯一失败项 `Service PROMPT_COMMAND sources BASH_ENV`：本机 `service.json` 仍是 2026-12-19 旧安装，早于 2026-12-26 的 `7c1b284`（`PROMPT_COMMAND` 修复），不是 2.7.0 回归；会话空闲后已自动重跑 `install.ps1` 补齐（exit 0），服务自动重启重连，`verify.ps1 -Deep` 全部 PASS。
-- 更正 2026-12-16 初始 `msys-shell` 安装器写入的未经验证限制：`install.ps1` 曾检查 `OPENCODE_TERMINAL=1` 并拒绝从 OpenCode 内置终端 / shell 工具运行，理由是会重启后台服务。实际 Desktop 2.7.0 源码 `packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs` / `server_unavailable.rs` 会自动 `ensure` / 重新拉起并重连本地后台服务；该限制不是上游要求，也没有必要。已删除 `OPENCODE_TERMINAL` 检查和文档里的「必须普通终端」条款，安装器现在可从 OpenCode 内置终端 / shell 工具运行（`tests/test.ps1` 在 `OPENCODE_TERMINAL=1` 下覆盖服务环境安装），并补充空闲时自动重跑安装的说明。
-- 更新根 `README.md` 的 2.7.0 里程碑复核行与 2.6.5+ 说明、`docs/compatibility.md` 的 2.7.0 验证记录与变化章节、`docs/desktop-internals.md` 的 2.7.0 调查笔记；同时修正根 README 自检段里仍写「2.6.5+ 应卸载 `enter-newline`」的过时句子为推荐混合方案。
+- 本机升级到 OpenCode Desktop / CLI **2.7.0**；contract 仍为 1.23，7 个本地插件加载与界面行为复核通过，没有新的不兼容；`session-overview` 保持禁用。
+- 验证：`lsp/tests/run.ps1` 13 通过 / 1 跳过，`msys-shell/tests/test.ps1` 41 通过，`verify.ps1 -Deep` 全部 PASS。
+- 删除 `msys-shell` 安装器中“禁止从 OpenCode 内置终端 / shell 工具运行”的错误限制；Desktop 会自动重启并重连后台服务。
 
 ## opencode-lsp — 2026-12-28（冷启动假阴性修复）
 

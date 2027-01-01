@@ -53,7 +53,7 @@ CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `c
 - OpenCode Desktop；
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+（二选一）；
 - 不需要 Node/npm，没有构建步骤；
-- `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://127.0.0.1:7890`；
+- `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://localhost`（不预设端口，请改成实际地址，例如 `http://localhost:<PROXY_PORT>`）；
 - `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用；
 - `msys-shell` 仅限 Windows，需要已安装 MSYS2；详见条目 README；
 - `cli-tui/v1/keybinds` 只适用于 OpenCode V1 CLI / TUI，这套方案已在 V1 上实际使用过；`cli-tui/v2/keybinds` 只适用于 OpenCode V2 CLI / TUI，按 V2 文档与 schema 整理但尚未在 V2 上验证，两者不能混用；Windows Terminal 动作是可选脚本，且对 Windows Terminal 全局生效。
@@ -133,7 +133,7 @@ OpenCode Desktop 的模型请求、WebFetch、WebSearch 都发在同一个服务
 点开胶囊即可切换，也可以用 `/proxy on|off|auto` 或 `Ctrl/Cmd+Shift+P`。改上游地址（比如你的代理不在默认端口）：
 
 ```powershell
-.\desktop\shared\plugins\net-proxy\net-proxy.cmd upstream http://127.0.0.1:1080
+.\desktop\shared\plugins\net-proxy\net-proxy.cmd upstream http://localhost:<PROXY_PORT>
 ```
 
 它不会修改系统或用户级环境变量，没有守护进程、监听端口或开机启动项。切换约 1 秒内对新请求生效；Desktop 没开时修改也可以，下次启动会直接应用。
