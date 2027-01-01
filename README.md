@@ -60,7 +60,7 @@ CLI / TUI 的键位不在上面的 Desktop 安装表里：旧版 OpenCode 用 `c
 - 不需要 Node/npm，没有构建步骤；
 - `net-proxy` 需要一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`；
 - `opencode-lsp` 的 npm 语言服务器会通过 OpenCode 自带的 Bun 按需下载，Go/Rust/C/C++ 等原生服务器需要系统里已有对应工具链；插件默认关闭，需要在全局配置里加 `"lsp": true` 才启用；
-- `msys-shell` 仅限 Windows，需要已安装 MSYS2；安装/卸载必须在普通终端里运行，不要在 OpenCode 内置终端或 shell 工具里运行（安装/卸载会重启后台服务）；
+- `msys-shell` 仅限 Windows，需要已安装 MSYS2；安装/卸载可以从普通终端或 OpenCode 内置终端 / shell 工具运行（修改服务环境会重启后台服务，Desktop 会自动重新连接；当前命令若随服务一起被终止，改用普通终端重跑即可）；
 - `cli-tui/v1/keybinds` 只适用于 OpenCode V1 CLI / TUI，这套方案已在 V1 上实际使用过；`cli-tui/v2/keybinds` 只适用于 OpenCode V2 CLI / TUI，按 V2 文档与 schema 整理但尚未在 V2 上验证，两者不能混用；Windows Terminal 动作是可选脚本，且对 Windows Terminal 全局生效。
 
 在仓库根目录执行：

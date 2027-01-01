@@ -301,8 +301,11 @@ $env:BUN_BE_BUN = "1"
   该变量不在注册表中，能通过 `opencode-pty` 的环境合并。
 - 后台服务环境保存在 `%USERPROFILE%\.config\opencode\service.json` 的 `env`
   字段，由 `opencode-cli.exe service set/unset env <key> <value>` 管理。该命令
-  先停止正在运行的后台服务再写入配置，Desktop 之后重新拉起服务；因此要在
-  OpenCode 之外的普通终端执行，否则安装脚本自身会随服务被杀掉。
+  先停止正在运行的后台服务再写入配置；OpenCode Desktop 的 sidecar 管理器会
+  自动重新 `ensure` / 拉起服务并重连（`workspace/servers/sidecar/mod.rs`，
+  `server_unavailable.rs` 也提供本地 `ReconnectLocal` 恢复入口），前端不会因此
+  失去会话。安装脚本不禁止从 OpenCode 内置终端或 shell 工具运行；若当前命令
+  恰好是后台服务的子进程并被一起终止，改用普通终端重跑安装脚本即可。
 - `msys-shell` 安装脚本分两阶段选择：阶段一收集 `-BashPath` 有序列表、已有配置/状态、
   `MSYS2_ROOT`、常见目录（如 `C:\msys64`、`%LOCALAPPDATA%\Programs\msys64`、
   `%ProgramFiles%\msys64`，只是猜测来源，不是标准位置）和 PATH 中的候选；阶段二逐项校验、
@@ -403,7 +406,7 @@ $env:BUN_BE_BUN = "1"
 - 2.7.0 release notes 中与本仓库插件相关的 Desktop 变化：长用户提示默认折叠、超过 16 KiB 或 200 行的粘贴转为文本附件（`composer_stage_pasted_text`）、Markdown 表格尺寸/重排改进、GPU 崩溃后回退 CPU 渲染、无障碍与 Windows/Linux 的 `F10`/左 `Alt` 菜单键处理、减少渲染包体与启动延迟；Core 侧移除 `webfetch` 工具改由 Code Mode `fetch()` 获取网页并新增 `opencode_api` 权限，但 `opencode-lsp` 的 `ctx.tool.namespace` / `tool.transform` / `execute.after` 与 `lsp.*` 工具仍正常（1.23 contract 未变）。
 - 实测对应关系：`enter-newline` 2.4.0 在 2.7.0 草稿里 `Enter` / `Shift+Enter` 均换行且不发送（键位仍是 `{"prompt.submit":"none"}`）；`composer-tab-lock` 的 `tab, shift+tab` 命令仍在 Rune 焦点遍历前被 `plugin_host::key` 消费；`net-proxy` 的 `AddComposerPill`（会话页 + 草稿页各一个）、`Popover.Toggle`、`home.main` 槽位与 RPC 正常；`session-directory` 的 `session.header` 按钮 + `Workspace.PickDirectoryAsync` 原生选择器正常；`session-overview` 启用后能打开任务全览（35 个会话）但固定 `left: 52` 覆盖层仍盖住原生 Home，保持可选、推荐不安装。
 - `Settings > Extensions > Plugins` 在 2.7.0 仍列出 7 个本地插件；4 个窗口插件为 On、`session-overview` 为 Off，`plugin_trust` 仍为 4 条，`plugin` 表仅 `session-overview enabled=0`。`opencode-cli.exe plugin list` 列出全部 7 个插件；服务日志 `%USERPROFILE%\.local\share\opencode\log\opencode.log` 中无本地插件加载错误。
-- 本机 `msys-shell` 的 `service.json` 仍停留在 2026-12-19（没有 `PROMPT_COMMAND`），导致 `verify.ps1 -Deep` 的 `Service PROMPT_COMMAND sources BASH_ENV` 失败；这是旧安装状态，新版本无关。`install.ps1` 明确禁止从 OpenCode 内置终端 / shell 工具运行（会重启后台服务），需要在普通终端重跑以补齐 `PROMPT_COMMAND`。
+- 本机 `msys-shell` 的 `service.json` 仍停留在 2026-12-19（没有 `PROMPT_COMMAND`），导致 `verify.ps1 -Deep` 的 `Service PROMPT_COMMAND sources BASH_ENV` 失败；这是旧安装状态，新版本无关。重跑 `install.ps1` 即可补齐 `PROMPT_COMMAND`；安装脚本不再检查 `OPENCODE_TERMINAL`，可以从 OpenCode 内置终端或 shell 工具运行。修改服务环境会停止后台服务，但 Desktop 会自动重新拉起并重连；若当前命令本身随服务一起终止，改用普通终端重跑即可。
 
 ## 注意
 

@@ -20,8 +20,9 @@
       - removes the plugin entry and the installer backup;
       - removes the state file.
 
-    Run from a normal terminal, not from OpenCode's built-in terminal or shell
-    tool: changing service environment restarts the background service.
+    Run from OpenCode or a normal terminal. Changing the service environment
+    stops the background service; OpenCode Desktop automatically restarts and
+    reconnects to it.
 
 .PARAMETER Uninstall
     Roll back the installation and restore the previous config/environment.
@@ -490,10 +491,6 @@ if ($Uninstall) {
 }
 
 # ------------------------------- install ---------------------------------
-
-if (-not $NoServiceEnv -and $env:OPENCODE_TERMINAL -eq '1') {
-    throw "Run this installer from a normal terminal, not from OpenCode's built-in terminal or shell tool. Changing the service environment restarts the background service and would interrupt this command."
-}
 
 $cli = $null
 $currentEnv = $null

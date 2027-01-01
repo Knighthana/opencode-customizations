@@ -15,7 +15,7 @@
 - Windows + OpenCode Desktop 2.5.1（Electron）或 2.6.1+（Rune）；脚本同时识别两种安装目录布局；
 - 已安装 MSYS2，能找到 `<msys2>\usr\bin\bash.exe`；
 - Windows 自带的 PowerShell 5.1，或 PowerShell 7+；
-- 请在**普通终端**里运行安装/卸载脚本，不要在 OpenCode 的内置终端或 shell 工具里运行。
+- 安装/卸载脚本可以在普通终端或 OpenCode 的内置终端 / shell 工具里运行。修改服务环境会停止后台服务，OpenCode Desktop 会自动重新启动并重新连接；如果当前命令本身是后台服务的子进程且随服务一起被终止，改用普通终端重跑即可。
 
 ## 安装
 

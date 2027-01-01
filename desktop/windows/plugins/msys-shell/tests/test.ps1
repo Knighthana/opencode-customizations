@@ -256,7 +256,8 @@ exit 0
     Write-Utf8Text $fakeCliCmd "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0fake-cli.ps1`" %*`r`n"
     $expectedPromptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
     $previousTerminal = $env:OPENCODE_TERMINAL
-    $env:OPENCODE_TERMINAL = $null
+    # Service-env install must also work when invoked from OpenCode's shell tool.
+    $env:OPENCODE_TERMINAL = '1'
     try {
         Write-Utf8Text $serviceEnvFile '{}'
         & $install -ConfigDir $serviceConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
