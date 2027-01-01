@@ -11,7 +11,7 @@
  *   - unwrap \\?\ and \\?\UNC\ extended prefixes;
  *   - prepend the toolchain directories and drop case-insensitive duplicates.
  *
- * Reserved query: `msys-bash.exe --msys-bash-info` prints abi/build before
+ * Reserved query: `msys-bash.exe --msys-bash-info` prints version before
  * reading config; it never launches bash or probes compatibility by running
  * a shell.
  */
@@ -27,7 +27,6 @@
 #include <wchar.h>
 #include <wctype.h>
 
-#define MSYS_BASH_ABI 1
 #define MSYS_BASH_VERSION "1.0.0"
 
 static BOOL WINAPI CtrlHandler(DWORD ctrlType)
@@ -435,7 +434,7 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc == 2 && wcscmp(argv[1], L"--msys-bash-info") == 0) {
         char info[64];
-        sprintf(info, "abi=%d\nversion=%s\n", MSYS_BASH_ABI, MSYS_BASH_VERSION);
+        sprintf(info, "version=%s\n", MSYS_BASH_VERSION);
         WriteFd(GetStdHandle(STD_OUTPUT_HANDLE), info);
         return 0;
     }

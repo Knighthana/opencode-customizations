@@ -154,6 +154,50 @@ function Invoke-Child([string]$File, [string[]]$Arguments, [hashtable]$EnvVars =
     }
 }
 
+function Write-TextAtomic([string]$Path, [string]$Text) {
+    $dir = Split-Path -Parent $Path
+    if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    Write-Utf8Text $Path $Text
+}
+
+function Get-NormalizedPluginPath([string]$Value) {
+    if (-not $Value) { return '' }
+    return (($Value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
+}
+
+function New-FakeWrapperExe([string]$Path, [string]$InfoText) {
+    $dir = Split-Path -Parent $Path
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $escaped = $InfoText.Replace('\', '\\').Replace('"', '\"').Replace("`r", '').Replace("`n", '\n')
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if (Test-Path -LiteralPath $realGcc -PathType Leaf) {
+            $src = Join-Path $dir ('fake-' + [Guid]::NewGuid().ToString('N') + '.c')
+            Write-Utf8Text $src ("#include <stdio.h>`nint main(void) { fputs(`"$escaped`", stdout); return 0; }`n")
+            $output = @(& $realGcc @('-O2', '-s', '-o', $Path, $src) 2>&1 | ForEach-Object { [string]$_ })
+            $code = $LASTEXITCODE
+            Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue
+        }
+        elseif (Test-Path -LiteralPath $csc -PathType Leaf) {
+            $src = Join-Path $dir ('fake-' + [Guid]::NewGuid().ToString('N') + '.cs')
+            Write-Utf8Text $src ("using System;`nclass Fake { static int Main() { Console.Out.Write(`"$escaped`"); return 0; } }`n")
+            $output = @(& $csc @('-nologo', '-target:exe', '-platform:anycpu', '-optimize+', "-out:$Path", $src) 2>&1 | ForEach-Object { [string]$_ })
+            $code = $LASTEXITCODE
+            Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue
+        }
+        else {
+            throw 'No compiler available to build fake wrapper.'
+        }
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($code -ne 0 -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw ("fake wrapper build failed:`n" + ($output -join "`n"))
+    }
+}
+
 function Test-PathParsing([string]$Wrapper, [string]$Label) {
     $rawPath = '"C:\Windows\System32";"C:\Program Files\Common Files";C:\Windows;"c:\windows";\\?\C:\Windows\System32'
     $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$PATH"; command -v cmd.exe') @{ PATH = $rawPath }
@@ -267,17 +311,17 @@ try {
     $backupBytes = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json.msys-shell.bak'))
     Check 'install keeps schema/model/plugins' ($config['$schema'] -eq 'https://opencode.ai/config.json' -and $config['model'] -eq 'test/model' -and (@($config['plugins']) -contains 'C:/keep/other-plugin'))
     Check 'install does not register a plugin entry' (@($config['plugins']).Count -eq 1)
-    Check 'install sets shell to wrapper' ($wrapper -match 'msys-bash-a\d+-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$' -and (Test-Path -LiteralPath $wrapper -PathType Leaf))
+    Check 'install sets shell to wrapper' ($wrapper -match 'msys-bash-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$' -and (Test-Path -LiteralPath $wrapper -PathType Leaf))
     Check 'install writes per-wrapper conf' (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($wrapper, '.conf')) -PathType Leaf)
     Check 'backup is byte-identical to original config' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String($backupBytes))
     Check 'install log records backup/files/previous shell' ($log['version'] -eq 3 -and $log['configExisted'] -eq $true -and $log['backup'] -and @($log['changedKeys']) -contains 'shell' -and $log['previousShell']['present'] -eq $true -and $log['previousShell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe' -and @($log['files']).Count -ge 2)
-    Check 'install compiles wrapper locally' ($log['wrapperMode'] -match '^compiled-(msys2|dotnet)$' -and $log['wrapperSource'] -in @('msys-bash.c', 'msys-bash.cs') -and [int]$log['wrapperAbi'] -ge 1 -and ([string]$log['wrapperVersion']) -match '^\d+\.\d+\.\d+$' -and [bool]$log['wrapperCompiler'] -and [bool]$log['wrapperCompilerVersion'])
+    Check 'install compiles wrapper locally' ($log['wrapperMode'] -match '^compiled-(msys2|dotnet)$' -and $log['wrapperSource'] -in @('msys-bash.c', 'msys-bash.cs') -and ([string]$log['wrapperVersion']) -match '^\d+\.\d+\.\d+$' -and [bool]$log['wrapperCompiler'] -and [bool]$log['wrapperCompilerVersion'])
     Check 'installed wrapper hash matches log' ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash.ToLowerInvariant() -eq [string]$log['wrapperSha256'])
     Test-WrapperBehavior $wrapper 'main install'
     Test-PathParsing $wrapper 'installed wrapper'
 
     # 2. Reinstall keeps the original backup and previous-shell record; the
-    #    up-to-date installed wrapper (same ABI/build) is reused without rebuilding.
+    #    up-to-date installed wrapper (same major, version >= required) is reused without rebuilding.
     & $install -ConfigDir $configDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null
     $logAgain = Get-Log $configDir
     $backupAgain = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json.msys-shell.bak'))
@@ -342,7 +386,7 @@ try {
     $freshDir = Join-Path $root 'config-fresh'
     & $install -ConfigDir $freshDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
     $freshLog = Get-Log $freshDir
-    Check 'fresh install creates config with shell' ((Read-ConfigFrom $freshDir)['shell'] -match 'msys-bash-a\d+-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$')
+    Check 'fresh install creates config with shell' ((Read-ConfigFrom $freshDir)['shell'] -match 'msys-bash-v\d+\.\d+\.\d+-[0-9a-f]{12}\.exe$')
     Check 'fresh install log says config did not exist' ($freshLog['configExisted'] -eq $false -and $null -eq $freshLog['backup'])
     & $install -ConfigDir $freshDir -Uninstall | Out-Null
     Check 'fresh uninstall removes created config' (-not (Test-Path -LiteralPath (Join-Path $freshDir 'opencode.json')))
@@ -477,6 +521,68 @@ try {
     }
     catch { $probeErr = $_ }
     Check 'failed wrapper probe leaves config and directory untouched' ($null -ne $probeErr -and (Read-Utf8Text (Join-Path $noCompDir 'opencode.json')) -ceq $noCompConfig -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell')))
+
+    # 7e. Version compatibility and legacy wrapper replacement.
+    . (Join-Path $pluginDir '_wrapper.ps1')
+    $script:sourceC = Join-Path $pluginDir 'msys-bash.c'
+    $script:sourceCs = Join-Path $pluginDir 'msys-bash.cs'
+    $script:Rebuild = $false
+    $script:Compiler = ''
+    $script:CscPath = ''
+    $script:AllowDotNetFallback = $true
+    $script:NonInteractive = $true
+    $script:testGcc = $realGcc
+    $script:testCsc = $csc
+    function Get-Msys2Compilers { param($MsysRoot, $HostArch, $Msystem) if (Test-Path -LiteralPath $script:testGcc -PathType Leaf) { return @($script:testGcc) }; return @() }
+    function Get-CscPath { if (Test-Path -LiteralPath $script:testCsc -PathType Leaf) { return $script:testCsc }; return $null }
+
+    $reuseDir = Join-Path $root 'config-version-reuse'
+    $reuseState = Join-Path $reuseDir 'msys-shell'
+    $fake11 = Join-Path $reuseState 'msys-bash-v1.1.0-111111111111.exe'
+    New-FakeWrapperExe $fake11 "version=1.1.0`n"
+    Write-ConfigTo $reuseDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($fake11 -replace '\\', '/'); model = 'reuse' })
+    $script:stateDir = $reuseState
+    $reusePlan = Get-WrapperPlan -Config (Read-ConfigFrom $reuseDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    Check 'installed 1.1.0 wrapper is reused for expected 1.0.0' ($reusePlan.Mode -eq 'reused' -and $reusePlan.Version -ceq '1.1.0' -and $reusePlan.TargetPath -ieq ($fake11 -replace '\\', '/'))
+
+    $majorDir = Join-Path $root 'config-version-major'
+    $majorState = Join-Path $majorDir 'msys-shell'
+    $fake20 = Join-Path $majorState 'msys-bash-v2.0.0-222222222222.exe'
+    New-FakeWrapperExe $fake20 "version=2.0.0`n"
+    Write-ConfigTo $majorDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($fake20 -replace '\\', '/'); model = 'major' })
+    $script:stateDir = $majorState
+    $majorPlan = Get-WrapperPlan -Config (Read-ConfigFrom $majorDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $majorRejected = $majorPlan.Mode -match '^compiled-' -and $majorPlan.RebuildReason -eq 'no reusable wrapper'
+    if ($majorPlan.TempDir -and (Test-Path -LiteralPath $majorPlan.TempDir)) { Remove-Item -LiteralPath $majorPlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    & $install -ConfigDir $majorDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $majorShell = [string](Read-ConfigFrom $majorDir)['shell']
+    Check 'installed 2.0.0 wrapper is rejected for expected 1.x and replaced' ($majorRejected -and -not (Test-Path -LiteralPath $fake20) -and $majorShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
+
+    $oldNameDir = Join-Path $root 'config-legacy-name'
+    $oldNameState = Join-Path $oldNameDir 'msys-shell'
+    $oldNameExe = Join-Path $oldNameState 'msys-bash-a1-b2-333333333333.exe'
+    New-FakeWrapperExe $oldNameExe "version=1.0.0`n"
+    Write-ConfigTo $oldNameDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($oldNameExe -replace '\\', '/'); model = 'legacy-name' })
+    $script:stateDir = $oldNameState
+    $oldNamePlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldNameDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $oldNameRejected = $oldNamePlan.Mode -match '^compiled-'
+    if ($oldNamePlan.TempDir -and (Test-Path -LiteralPath $oldNamePlan.TempDir)) { Remove-Item -LiteralPath $oldNamePlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    & $install -ConfigDir $oldNameDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $oldNameShell = [string](Read-ConfigFrom $oldNameDir)['shell']
+    Check 'legacy integer-named wrapper is not reused and is cleaned up' ($oldNameRejected -and -not (Test-Path -LiteralPath $oldNameExe) -and $oldNameShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
+
+    $oldQueryDir = Join-Path $root 'config-legacy-query'
+    $oldQueryState = Join-Path $oldQueryDir 'msys-shell'
+    $oldQueryExe = Join-Path $oldQueryState 'msys-bash-v1.0.0-444444444444.exe'
+    New-FakeWrapperExe $oldQueryExe "abi=1`nbuild=2`n"
+    Write-ConfigTo $oldQueryDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = ($oldQueryExe -replace '\\', '/'); model = 'legacy-query' })
+    $script:stateDir = $oldQueryState
+    $oldQueryPlan = Get-WrapperPlan -Config (Read-ConfigFrom $oldQueryDir) -Bash $realBash -Msystem 'UCRT64' -ExpectedVersion '1.0.0' -HostArch (Get-HostArchitecture)
+    $oldQueryRejected = $oldQueryPlan.Mode -match '^compiled-'
+    if ($oldQueryPlan.TempDir -and (Test-Path -LiteralPath $oldQueryPlan.TempDir)) { Remove-Item -LiteralPath $oldQueryPlan.TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    & $install -ConfigDir $oldQueryDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $oldQueryShell = [string](Read-ConfigFrom $oldQueryDir)['shell']
+    Check 'legacy abi/build query wrapper is not reused and is cleaned up' ($oldQueryRejected -and -not (Test-Path -LiteralPath $oldQueryExe) -and $oldQueryShell -match 'msys-bash-v1\.0\.0-[0-9a-f]{12}\.exe$')
 
     # 8. Upgrade from the old installer: legacy plugin entries must be removed
     #    before backup, and old state/service env/wrapper files cleaned up.

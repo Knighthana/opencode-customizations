@@ -4,8 +4,8 @@
 
 - Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本只把全局 `shell` 指向生成的 wrapper，不再注册服务端插件，也不修改服务环境或注入工具说明/模型上下文。
 - 安装前完成检查，只修改 `shell` 并保留备份和安装日志；卸载整文件恢复配置并清理生成文件；从旧版升级时清理旧插件条目、旧状态文件、旧服务环境变量和旧 wrapper 残留。
-- wrapper 在本机编译，优先使用 MSYS2 gcc/clang/cc，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，ABI/版本不兼容或显式重编时重新编译。wrapper 版本改为点分三位 `1.0.0`（旧整数构建号命名不兼容会自动重编），修复带引号 PATH、`\\?\` 长路径和大小写去重；wrapper 默认补齐 UTF-8 环境（`PYTHONUTF8`/`PYTHONIOENCODING`/`LANG`，保留调用方显式设置），并在控制台期间临时切换到 UTF-8 代码页、退出恢复。
-- 验证：`tests/test.ps1` 68 通过，`verify.ps1 -Deep` 全 PASS。
+- wrapper 在本机编译，优先使用 MSYS2 gcc/clang/cc，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，主版本不同、版本落后或显式重编时重新编译。wrapper 只用一个点分三位 SemVer（当前 `1.0.0`；旧整数构建号命名和旧 `abi=` 查询格式不兼容，会自动重编），修复带引号 PATH、`\\?\` 长路径和大小写去重；wrapper 默认补齐 UTF-8 环境（`PYTHONUTF8`/`PYTHONIOENCODING`/`LANG`，保留调用方显式设置），并在控制台期间临时切换到 UTF-8 代码页、退出恢复。
+- 验证：`tests/test.ps1` 72 通过，`verify.ps1 -Deep` 全 PASS。
 
 ## Desktop 2.7.0 — 2027-01-01（本机升级复核）
 

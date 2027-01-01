@@ -15,7 +15,7 @@
 // Reads msys-bash-<hash>.conf next to the executable:
 //   bash=<path to msys2 usr/bin/bash.exe>
 //   msystem=UCRT64
-// `--msys-bash-info` prints the ABI/build contract without reading config.
+// `--msys-bash-info` prints the SemVer contract without reading config.
 
 using System;
 using System.Collections.Generic;
@@ -25,7 +25,6 @@ using System.Text;
 
 internal static class MsysBashWrapper
 {
-    private const int WrapperAbi = 1;
     private const string WrapperVersion = "1.0.0";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -121,7 +120,7 @@ internal static class MsysBashWrapper
     {
         if (args.Length == 1 && args[0] == "--msys-bash-info")
         {
-            Console.Out.Write("abi=" + WrapperAbi + "\nversion=" + WrapperVersion + "\n");
+            Console.Out.Write("version=" + WrapperVersion + "\n");
             return 0;
         }
 

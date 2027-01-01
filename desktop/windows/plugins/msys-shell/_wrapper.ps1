@@ -3,8 +3,8 @@
 # $sourceC, $sourceCs, $Rebuild, $Compiler, $CscPath, $AllowDotNetFallback).
 #
 # Contract:
-#   - ABI code and dotted wrapper version are separate: ABI mismatch forces a
-#     rebuild; an older version is replaced even when ABI matches.
+#   - One dotted SemVer identifies the wrapper. A different major version
+#     forces a rebuild; same-major newer versions replace older ones.
 #   - PE architecture is checked before ever executing a candidate binary.
 #   - Wrappers are compiled locally from source; machine paths/MSYSTEM live in
 #     .conf/log only.
@@ -146,26 +146,27 @@ function ConvertTo-WrapperVersion([string]$Value) {
     try { return [version]$Value } catch { return $null }
 }
 
+function Test-WrapperVersionCompatible([string]$ActualVersion, [string]$ExpectedVersion) {
+    $actual = ConvertTo-WrapperVersion $ActualVersion
+    $expected = ConvertTo-WrapperVersion $ExpectedVersion
+    if ($null -eq $actual -or $null -eq $expected) { return $false }
+    if ($actual.Major -ne $expected.Major) { return $false }
+    return ($actual.CompareTo($expected) -ge 0)
+}
+
 function Get-WrapperInfo([string]$ExePath) {
     $result = Invoke-ExeProcess -File $ExePath -Arguments '--msys-bash-info' -TimeoutMs 5000
     if ($result.Code -ne 0) { return $null }
-    $abi = -1
     $wrapperVersion = ''
     foreach ($line in ($result.Out -split "`r?`n")) {
         $eq = $line.IndexOf('=')
         if ($eq -le 0) { continue }
         $key = $line.Substring(0, $eq).Trim().ToLowerInvariant()
         $value = $line.Substring($eq + 1).Trim()
-        if ($key -eq 'abi') {
-            $parsed = 0
-            if ([int]::TryParse($value, [ref]$parsed)) { $abi = $parsed }
-        }
-        elseif ($key -eq 'version') {
-            $wrapperVersion = $value
-        }
+        if ($key -eq 'version') { $wrapperVersion = $value }
     }
-    if ($abi -lt 0 -or $null -eq (ConvertTo-WrapperVersion $wrapperVersion)) { return $null }
-    return [pscustomobject]@{ Abi = $abi; Version = $wrapperVersion }
+    if ($null -eq (ConvertTo-WrapperVersion $wrapperVersion)) { return $null }
+    return [pscustomobject]@{ Version = $wrapperVersion }
 }
 
 function Test-WrapperBinary {
@@ -173,7 +174,6 @@ function Test-WrapperBinary {
         [string]$ExePath,
         [string]$Bash,
         [string]$Msystem,
-        [int]$ExpectedAbi,
         [string]$ExpectedVersion,
         [ValidateSet('native', 'anycpu')]
         [string]$ArchKind,
@@ -195,11 +195,9 @@ function Test-WrapperBinary {
         }
     }
     $info = Get-WrapperInfo $ExePath
-    if ($null -eq $info) { throw "wrapper does not answer --msys-bash-info: $ExePath" }
-    if ($info.Abi -ne $ExpectedAbi) { throw "wrapper ABI mismatch: got $($info.Abi), expected $ExpectedAbi" }
-    $infoVersionValue = ConvertTo-WrapperVersion $info.Version
-    if ($infoVersionValue.CompareTo($expectedVersionValue) -lt 0) {
-        throw "wrapper version is too old: got $($info.Version), expected at least $ExpectedVersion"
+    if ($null -eq $info) { throw "wrapper does not answer --msys-bash-info with a SemVer: $ExePath" }
+    if (-not (Test-WrapperVersionCompatible $info.Version $ExpectedVersion)) {
+        throw "wrapper version is incompatible: got $($info.Version), expected same major as $ExpectedVersion and at least $ExpectedVersion"
     }
 
     $probeDir = Join-Path ([IO.Path]::GetTempPath()) ("msys-shell-probe-" + [Guid]::NewGuid().ToString('N'))
@@ -219,7 +217,6 @@ function Test-WrapperBinary {
         Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     return [pscustomobject]@{
-        Abi = $info.Abi
         Version = $info.Version
         Architecture = $pe.Architecture
         Sha256 = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -372,8 +369,8 @@ function Invoke-CompilerCommand([string]$Path, [string[]]$Arguments) {
     return [pscustomobject]@{ Code = $code; Output = $output }
 }
 
-function Get-WrapperTargetName([int]$Abi, [string]$Version, [string]$Sha256) {
-    return ("msys-bash-a{0}-v{1}-{2}.exe" -f $Abi, $Version, $Sha256.Substring(0, 12))
+function Get-WrapperTargetName([string]$Version, [string]$Sha256) {
+    return ("msys-bash-v{0}-{1}.exe" -f $Version, $Sha256.Substring(0, 12))
 }
 
 function Get-WrapperPlan {
@@ -381,7 +378,6 @@ function Get-WrapperPlan {
         $Config,
         [string]$Bash,
         [string]$Msystem,
-        [int]$ExpectedAbi,
         [string]$ExpectedVersion,
         [string]$HostArch
     )
@@ -392,34 +388,28 @@ function Get-WrapperPlan {
             $stateNorm = Get-NormalizedPluginPath $stateDir
             $shellNorm = Get-NormalizedPluginPath $existingPath
             $leaf = Split-Path -Leaf ($existingPath -replace '\\', '/')
-            $expectedVersionValue = ConvertTo-WrapperVersion $ExpectedVersion
-            if ($shellNorm.StartsWith($stateNorm + '/') -and $leaf -match '^msys-bash-a(\d+)-v(\d+\.\d+\.\d+)-[0-9a-f]{12}\.exe$') {
-                $encodedAbi = [int]$Matches[1]
-                $encodedVersionValue = ConvertTo-WrapperVersion $Matches[2]
-                if ($null -ne $expectedVersionValue -and $null -ne $encodedVersionValue -and $encodedAbi -eq $ExpectedAbi -and $encodedVersionValue.CompareTo($expectedVersionValue) -ge 0 -and (Test-Path -LiteralPath $existingPath -PathType Leaf)) {
+            if ($shellNorm.StartsWith($stateNorm + '/') -and $leaf -match '^msys-bash-v(\d+\.\d+\.\d+)-[0-9a-f]{12}\.exe$') {
+                $encodedVersion = $Matches[1]
+                if ((Test-WrapperVersionCompatible $encodedVersion $ExpectedVersion) -and (Test-Path -LiteralPath $existingPath -PathType Leaf)) {
                     $pe = Get-PeInfo $existingPath
                     if ($null -ne $pe -and ($pe.Architecture -eq $HostArch -or $pe.Architecture -eq 'anycpu')) {
                         $info = Get-WrapperInfo $existingPath
-                        if ($null -ne $info -and $info.Abi -eq $ExpectedAbi) {
-                            $infoVersionValue = ConvertTo-WrapperVersion $info.Version
-                            if ($null -ne $infoVersionValue -and $infoVersionValue.CompareTo($expectedVersionValue) -ge 0) {
-                                $sha = (Get-FileHash -LiteralPath $existingPath -Algorithm SHA256).Hash.ToLowerInvariant()
-                                return [pscustomobject]@{
-                                    Action = 'reused'
-                                    Mode = 'reused'
-                                    SourcePath = $existingPath
-                                    TargetPath = ($existingPath -replace '\\', '/')
-                                    TargetFileName = $leaf
-                                    TempDir = $null
-                                    Abi = $info.Abi
-                                    Version = $info.Version
-                                    Arch = $pe.Architecture
-                                    Sha256 = $sha
-                                    Compiler = 'existing'
-                                    CompilerVersion = 'existing'
-                                    Source = 'existing'
-                                    RebuildReason = ''
-                                }
+                        if ($null -ne $info -and (Test-WrapperVersionCompatible $info.Version $ExpectedVersion)) {
+                            $sha = (Get-FileHash -LiteralPath $existingPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                            return [pscustomobject]@{
+                                Action = 'reused'
+                                Mode = 'reused'
+                                SourcePath = $existingPath
+                                TargetPath = ($existingPath -replace '\\', '/')
+                                TargetFileName = $leaf
+                                TempDir = $null
+                                Version = $info.Version
+                                Arch = $pe.Architecture
+                                Sha256 = $sha
+                                Compiler = 'existing'
+                                CompilerVersion = 'existing'
+                                Source = 'existing'
+                                RebuildReason = ''
                             }
                         }
                     }
@@ -450,7 +440,7 @@ function Get-WrapperPlan {
             if ($compile.Code -ne 0 -or -not (Test-Path -LiteralPath $tempExe -PathType Leaf)) {
                 throw ("native wrapper build failed:`n" + ($compile.Output -join "`n"))
             }
-            $validated = Test-WrapperBinary -ExePath $tempExe -Bash $Bash -Msystem $Msystem -ExpectedAbi $ExpectedAbi -ExpectedVersion $ExpectedVersion -ArchKind 'native' -HostArch $HostArch
+            $validated = Test-WrapperBinary -ExePath $tempExe -Bash $Bash -Msystem $Msystem -ExpectedVersion $ExpectedVersion -ArchKind 'native' -HostArch $HostArch
             $mode = 'compiled-msys2'
             $sourceDesc = 'msys-bash.c'
         }
@@ -460,12 +450,12 @@ function Get-WrapperPlan {
             if ($compile.Code -ne 0 -or -not (Test-Path -LiteralPath $tempExe -PathType Leaf)) {
                 throw ("dotnet wrapper build failed:`n" + ($compile.Output -join "`n"))
             }
-            $validated = Test-WrapperBinary -ExePath $tempExe -Bash $Bash -Msystem $Msystem -ExpectedAbi $ExpectedAbi -ExpectedVersion $ExpectedVersion -ArchKind 'anycpu' -HostArch $HostArch
+            $validated = Test-WrapperBinary -ExePath $tempExe -Bash $Bash -Msystem $Msystem -ExpectedVersion $ExpectedVersion -ArchKind 'anycpu' -HostArch $HostArch
             $mode = 'compiled-dotnet'
             $sourceDesc = 'msys-bash.cs'
         }
         $compilerVersion = Get-CompilerVersion $choice.Path
-        $targetName = Get-WrapperTargetName $validated.Abi $validated.Version $validated.Sha256
+        $targetName = Get-WrapperTargetName $validated.Version $validated.Sha256
         $targetFull = Join-Path $stateDir $targetName
         return [pscustomobject]@{
             Action = $mode
@@ -474,7 +464,6 @@ function Get-WrapperPlan {
             TargetPath = ($targetFull -replace '\\', '/')
             TargetFileName = $targetName
             TempDir = $tempDir
-            Abi = $validated.Abi
             Version = $validated.Version
             Arch = $validated.Architecture
             Sha256 = $validated.Sha256

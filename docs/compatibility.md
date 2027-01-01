@@ -40,8 +40,8 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
-| 全局 `shell` 指向生成的包装器 | OpenCode 配置 / shell 启动行为 | 低 | `verify.ps1` 检查配置并实际执行包装器验证环境变量、`PATH`、`ls` / `cmd.exe`、ABI/构建查询 |
-| 本机编译的 wrapper（ABI/版本检查与最小运行探测） | 安装产物 | 低 | 首次安装或显式重编时编译；已安装且兼容时复用 |
+| 全局 `shell` 指向生成的包装器 | OpenCode 配置 / shell 启动行为 | 低 | `verify.ps1` 检查配置并实际执行包装器验证环境变量、`PATH`、`ls` / `cmd.exe`、版本查询 |
+| 本机编译的 wrapper（SemVer 检查与最小运行探测） | 安装产物 | 低 | 首次安装或显式重编时编译；主版本一致且版本不低于要求时复用 |
 | MSYS2 gcc/clang/cc 或 Windows .NET Framework 4.x 编译器 | Windows / 安装环境 | 中 | 首次安装或重编时使用；ARM64 的 MSYS2 编译只使用 CLANGARM64，找不到时可按询问回退 .NET；交互选择或通过 `-Compiler`/`-CscPath`/`-AllowDotNetFallback` 指定，`-NonInteractive` 不等待输入 |
 | `/api/config/shell`（经 `opencode-cli.exe api get`） | OpenCode 服务端 HTTP API | 低 | 安装脚本读取发现结果做视觉去重；接口不可用时跳过 |
 | Desktop 2.6.3+ `persistentPty.create` 读取配置 `shell` | OpenCode Desktop 行为 | 中 | 2.6.1 的持久终端不跟随 `shell`；2.6.3+ 跟随。窗口尺寸、Ctrl+C 等真实控制台行为未自动化验证 |
@@ -67,7 +67,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-20 | 2.6.1 | 2.6.1 | Windows | 按上游 `v2.6.1` 源码复核原生提交键位与 `Commands.Run` 拒绝；6 个插件 `verify -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；`Settings > Shortcuts` 搜索「换行」仅显示 `enter-newline` 的「插入换行」默认 `Enter`；界面重置残留 keybind 后 `settings.v3.keybinds = {}`；确认 2.6.1 持久终端不读取配置 `shell` | 通过 |
 | 2026-12-25 | 2.6.7 | 2.6.7 | Windows | 远端复核快捷键与原生 `prompt.newline` 单绑定行为：Settings 录制 `Enter` 会替换默认 `Shift+Enter`（`+` 仅追加多段序列，不能录并列键），已重新启用 `enter-newline` 承接 `Enter`、原生 `prompt.newline` 保留 `Shift+Enter`；记录当时 keybinds 的 `prompt.submit = mod+enter` / `prompt.submit.alternate = mod+shift+enter` 需恢复为解除 `prompt.submit` 与默认 `mod+enter` 反向投递 | 复查通过（该机键位待修正，后于 2026-12-26 合并修正） |
 | 2026-12-26 | 2.6.7 | 2.6.7 | Windows | 本地从 2.6.1 直接升级复核：4 个 Psychoscript 窗口插件（contract 1.21）显示 On；服务端 `opencode-lsp` / `msys-shell` / `net-proxy` 加载；`lsp` tools 可用（`lsp.servers` 列出内置服务器）；`msys-shell` agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；实测发现并修复 `net-proxy` 新会话页重复胶囊（2.1.0）；实测 `enter-newline` 的 `Enter` 被原生 `prompt.submit` 抢占，验证 native-only 方案（`prompt.newline=enter` + `prompt.submit=none`，`Enter` 换行/`Ctrl+Enter` 发送正常但失去 `Shift+Enter`），合并远端 2026-12-25 修正后改为推荐混合方案（保持插件负责 `Enter`、解除 `prompt.submit`、原生 `prompt.newline` 保留 `Shift+Enter`，本机已重装插件并实测 `Enter`/`Shift+Enter` 均换行）；`session-overview` 任务全览面板、`session-directory` 目录选择器、net-proxy 直连/auto 切换均实测可用；6 个插件 `verify -Deep` + `check-public.ps1` 通过 | 通过（合并远端后 2.6.7 兼容修正完成） |
-| 2027-01-01 | 2.7.0 | 2.7.0 | Windows | 7 个本地插件复核；`msys-shell` tests 68 通过、`verify.ps1 -Deep` 全 PASS | 通过 |
+| 2027-01-01 | 2.7.0 | 2.7.0 | Windows | 7 个本地插件复核；`msys-shell` tests 72 通过、`verify.ps1 -Deep` 全 PASS | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
