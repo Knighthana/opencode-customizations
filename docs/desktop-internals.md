@@ -1,6 +1,6 @@
 # OpenCode Desktop internals（调查笔记）
 
-这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.4–2.6.6（预备）/ 2.6.7**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.7）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
+这份笔记记录做 Desktop 插件（`enter-newline`、`net-proxy`、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）时确认过的 Desktop 结构，方便下次升级后快速定位，而不是重新翻一遍 `app.asar`。内容覆盖 **OpenCode Desktop 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.4–2.6.6（预备）/ 2.6.7 / 2.7.0**（CLI 2.3.0 / 2.3.2 / 2.4.4 / 2.5.1 / 2.6.1 / 2.6.3 / 2.6.7 / 2.7.0）；其中 2.6.1 起不再使用 `app.asar`，见文末 Rune 调查笔记。
 
 ## 安装位置（Windows，Electron 2.5.1 及以前）
 
@@ -256,84 +256,14 @@ $env:BUN_BE_BUN = "1"
 当时 Electron 版 `verify.ps1` 不需要解析头部，只做 ASCII 流式搜索；要抽取具体文件时再按上面的
 格式解析。Rune 版自检不再依赖 `app.asar`。
 
-## msys-shell 与 shell 解析（2.5.1）
+## msys-shell 与 shell 解析
 
-- shell 选择分为两层：全局/UI 的 shell 选择（`shell` 配置或 `GET /api/config/shell`
-  的发现列表）和每次 shell 工具执行时的解析。Windows 自动发现在 2.6.1 的 CLI
-  中按 PATH/`PATHEXT` 查找 `pwsh`、`powershell`、`git`（再推导
-  `<git>\..\..\bin\bash.exe`），使用 `OPENCODE_GIT_BASH_PATH` 和
-  `COMSPEC`/`cmd.exe`；不检查写死的 MSYS2 目录。Desktop 下拉菜单实测为
-  `自动（默认）` + `/api/config/shell` 发现项 + 当前生效配置里的 `shell` 值；
-  配置值不在发现列表时作为额外一项原样显示（见下方 2.6.1 细节）。
-- 服务端插件 API 提供 `ctx.shell.hook("create.before")`，事件字段为
-  `command`、`cwd`、`timeout`、`shell`、`env`，可在执行前修改。`Shell.create`
-  先解析 shell，再触发该 hook，然后按 shell 名称拼参数：`cmd` 用 `/c`，
-  `powershell`/`pwsh` 用 `-NoLogo -NoProfile -NonInteractive -Command`，
-  `zsh` 用 `+o nomatch -c`，其余（包括 bash）用 `-c`。
-- 内置终端走另一条 PTY 创建路径，**不触发** `shell.create.before`。需要区分两条
-  API：`Pty.create`（`/api/pty`，`packages/server/src/handlers/pty.ts`）在
-  `ShellSelect.login(command)` 为真时追加 `-l`，并把 `process.env` 与请求 `env`
-  合并后传给子进程；内置持久终端走的 `persistentPty.create`
-  （`packages/server/src/handlers/persistent-pty.ts`）**不追加 `-l`**，只传配置的
-  `command` 和客户端给的 `args`（2.6.7 实测为 `<msys2>/usr/bin/bash.exe`，
-  参数为空），并只把请求里的 `env` 交给 `opencode-pty`。因此 `msys-shell` 需要
-  安装脚本额外写全局 `shell`。
-- MSYS2 的 `bash -c` 是非登录非交互 shell，不会读 `/etc/profile`，从 Windows
-  进程继承的 PATH 也不含 `/usr/bin`，所以单独把 `shell` 指向 `bash.exe` 时连
-  `ls` 都找不到。`msys-shell` 的插件 hook 会在每次 `shell` 工具执行时补 PATH
-  和 `MSYSTEM`；后台服务的 `BASH_ENV` 指向插件目录的 `bash-env.sh` 作为兜底
-  （命令插值、插件加载失败时仍可用）。
-- 登录终端由 MSYS2 `/etc/profile` 初始化；其中 `/etc/profile.d/000-msys2.sh`
-  在未设置 `CHERE_INVOKING` 时会 `cd "$HOME"`。所以服务环境设置了
-  `CHERE_INVOKING=1`，让内置终端留在 OpenCode 传入的工作目录；`MSYSTEM`
-  决定 `/etc/profile` 选择哪个工具链（默认按 UCRT64 设置）。
-- 内置持久终端（2.6.7 实测）：`opencode-pty.exe`（0.6.1）在 Windows 上从
-  `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` 与用户环境
-  构造基础环境（二进制中可见 `System\CurrentControlSet\Control\Session Manager\Environment`、
-  `adding SYS env:`、`adding USER env:`），再合并请求/守护进程环境；注册表里的
-  `Path` 会按 Windows 大小写不敏感规则覆盖服务环境里的 `PATH`。所以仅把 MSYS2
-  bin 前置到服务 `PATH` 无效（持久终端实际拿到不带 MSYS2 的 `Path`，只保留
-  `BASH_ENV`/`MSYSTEM`/`CHERE_INVOKING` 等非注册表变量）。同时持久终端是非登录
-  交互式 bash：不读 `/etc/profile`、忽略 `BASH_ENV`，只读 `/etc/bash.bashrc`
-  设置提示符（仍显示 `$MSYSTEM`）。`msys-shell` 因此把服务环境 `PROMPT_COMMAND`
-  设为 `if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi`，bash 在首个提示符前
-  执行并 source `bash-env.sh` 补齐 `/ucrt64/bin:/usr/local/bin:/usr/bin:/bin`；
-  该变量不在注册表中，能通过 `opencode-pty` 的环境合并。
-- 后台服务环境保存在 `%USERPROFILE%\.config\opencode\service.json` 的 `env`
-  字段，由 `opencode-cli.exe service set/unset env <key> <value>` 管理。该命令
-  先停止正在运行的后台服务再写入配置；OpenCode Desktop 的 sidecar 管理器会
-  自动重新 `ensure` / 拉起服务并重连（`workspace/servers/sidecar/mod.rs`，
-  `server_unavailable.rs` 也提供本地 `ReconnectLocal` 恢复入口），前端不会因此
-  失去会话。安装脚本不禁止从 OpenCode 内置终端或 shell 工具运行；若当前命令
-  恰好是后台服务的子进程并被一起终止，改用普通终端重跑安装脚本即可。
-- `msys-shell` 安装脚本分两阶段选择：阶段一收集 `-BashPath` 有序列表、已有配置/状态、
-  `MSYS2_ROOT`、常见目录（如 `C:\msys64`、`%LOCALAPPDATA%\Programs\msys64`、
-  `%ProgramFiles%\msys64`，只是猜测来源，不是标准位置）和 PATH 中的候选；阶段二逐项校验、
-  按真实文件身份（junction/symlink/大小写/斜杠归一）自去重，再与
-  `opencode-cli.exe api get /api/config/shell` 的候选项按同一真实文件比较；若同一文件已被
-  Desktop 发现，写入 API 返回的原始 `path` 字符串，避免 GUI 多出一项。显式 `-BashPath`
-  列表有有效项时严格按用户顺序取第一个，整张列表无效则报错且不改配置；自动选择只是最后一步。
-  安装脚本把插件以对象条目写入 `plugins`（选项 `bash`、`msystem`、`envScript`），同时写
-  `shell`；修改前把原 `shell` 和服务环境四个键（`BASH_ENV`、`MSYSTEM`、`CHERE_INVOKING`、
-  `PROMPT_COMMAND`）的 `{ present, value }` 记到
-  `%USERPROFILE%\.config\opencode\msys-shell.state.json`，并把原配置备份为
-  `opencode.json.msys-shell.bak`。卸载按该快照恢复/删除配置和 unset 服务环境，再移除状态文件
-  和备份。重装复用已有快照，保证回滚仍回到最初状态。旧状态若含试验性的服务 `PATH`
-  覆盖记录，重装会按记录恢复/移除并删除该旧记录（`opencode-pty` 会覆盖它，已不再使用）。
-- 2.6.7 实测 Bash 行为：`PROMPT_COMMAND` 从环境继承并在每个主提示符前执行，交互式
-  非登录 bash 也生效；在 `opencode-pty` 下用 `PROMPT_COMMAND` source `bash-env.sh`
-  后，`command -v git` 与 `git --version` 正常。`PROMPT_COMMAND` 不在系统/用户注册表
-  中，不会被 `opencode-pty` 的注册表环境覆盖。
-- 2.6.1 实测 GUI「终端 Shell」菜单来源：固定的 `自动（默认）`、`/api/config/shell` 发现结果，
-  以及当前生效配置中的单个 `shell` 值；配置值不在发现列表时原样追加显示（例如装入
-  `msys-shell` 后显示 `D:/Programs/msys64/usr/bin/bash.exe`，而 API 列表仍只有
-  `powershell`、`cmd`）。
-- 2.6.1 的 `Shell.create` 先解析当前配置的 `shell`，再触发 `ctx.shell.hook("create.before")`；
-  `msys-shell` hook 只在事件的 `shell` 规范化后与插件 `options.bash` 是同一真实文件时才注入
-  MSYS2 环境，不再无条件把其他手动选择的 shell 改回 bash。
-- 插件的 `ctx.tool.transform` 更新 `shell` 工具说明（best-effort），说明 MSYS2 bash 的语法及
-  适用条件，不把未选中的 shell 描述为当前 shell；即使这一步或整个插件在升级后失效，`shell`
-  配置和服务环境仍能让所选 bash 工作。
+- shell 选择：全局 `shell` 配置或 `/api/config/shell` 发现列表；`Shell.create` 先解析 shell，再触发 `ctx.shell.hook("create.before")`，按 shell 名称拼参数（`cmd` 用 `/c`，`powershell`/`pwsh` 用 `-NoLogo -NoProfile -NonInteractive -Command`，`zsh` 用 `+o nomatch -c`，其余包括自定义包装器用 `-c`）。
+- 内置终端走 `persistentPty.create`，不触发 `shell.create.before`：2.6.1 不读取配置 `shell`，2.6.3 起通过 `configuredShell` 跟随；它不追加 `-l`（`/api/pty` 会）。`opencode-pty.exe` 在 Windows 从注册表重建环境，注册表 `Path` 会覆盖服务 `PATH`，非注册表变量仍会传递。
+- 当前 `msys-shell`：`wrapper-version.json` 定义 ABI 兼容码与构建版本，`msys-bash.c` / `msys-bash.cs` 都实现 `--msys-bash-info` 保留查询（输出 `abi=` / `build=`，不读取 `.conf`、不启动 bash）。wrapper 在本机编译；安装前做 PE 架构检查、ABI/构建查询、校验和记录和最小运行探测，全部通过后复制为 `msys-bash-a<abi>-b<build>-<sha12>.exe` 并写同名 `.conf`，机器相关的 `bash`/`MSYSTEM` 只在 `.conf` 与 `opencode.json`。包装器设置 `MSYSTEM`、`CHERE_INVOKING=1` 和 POSIX `PATH`（工具链 bin + 转换后的 Windows `PATH`），复制标准句柄并继承控制台后启动真实 bash；不注册服务端插件，也不写服务环境。
+- wrapper 获取/编译顺序：先检查当前 `shell` 指向的已安装 wrapper（新命名、ABI 匹配、构建版本够新且未显式要求重编时直接复用；旧命名不尝试执行）；否则本地编译。`-Rebuild` 或单独传入 `-Compiler`/`-CscPath` 时强制重编并记录 `wrapperRebuildReason`。编译优先查找 MSYS2 当前平台前缀的 gcc/clang/cc（x64 看 ucrt64/mingw64/clang64；ARM64 的 MSYS2 编译只使用 CLANGARM64），多个交互选择，非交互直接失败并提示 `-Compiler`；找不到 MSYS2 编译器时交互询问或由 `-AllowDotNetFallback` 同意回退到 Windows .NET Framework 编译器（优先 Framework64，其次 Framework；`-platform:anycpu`），拒绝/不可用则失败。`.NET` 产物在 PE 层检查 CLR AnyCPU/非 32 位锁定；所有产物都需通过 ABI 查询与最小运行探测后才进入备份/配置写入；结果（来源、编译器及版本、ABI、构建版本、sha256、重编原因）写入安装日志。两套 wrapper 的 PATH 处理一致：去首尾引号与空白、把 `\\?\`（含 `\\?\UNC\`）转成 MSYS 路径、大小写不敏感去重。生成的 wrapper 未做 Authenticode 签名。旧版插件条目清理与 wrapper 编译是两件事：前者只在安装写配置前做一次。
+- 进程生命周期：wrapper 是单进程（bash 子进程加一个 CLR wrapper），不创建 watcher/Job Object。命令正常退出时 `&` / `nohup` 启动的后台任务继续存活；OpenCode 中止 shell 时其 Bun Windows kill 分支在 `opencode-cli.exe` 中为 `taskkill /pid <pid> /T /F`，会结束 wrapper 及其 bash 进程树（测试用相同命令模拟验证）。真实 ConPTY 的 Ctrl+C、窗口尺寸变化未做自动化验证。
+- 安装器：先做 jsonc/JSON/候选/编译等检查；移除配置和已记录备份中指向 `msys-shell` 的旧插件条目，清理发现的旧状态文件、旧服务环境变量和旧 wrapper 文件并记入日志；没有安装日志时视为首次安装，用清理后的当前 `opencode.json` 覆盖刷新无主旧 `.bak`（配置不存在则删除旧 `.bak`）；写安装日志（生成文件、备份、旧 `shell`、清理动作）后最后修改 `shell`；失败不回滚已生成文件，日志留给手动撤销。卸载整文件恢复备份（原本不存在则删除）；若生成目录因正在运行而被占用，配置先恢复但保留备份和日志，重跑 `-Uninstall` 完成清理。旧版服务环境方案（`BASH_ENV` / `PROMPT_COMMAND` / `ctx.shell.hook`）已删除。
 
 ## OpenCode Desktop 2.6.1（Rune）调查笔记
 
@@ -355,7 +285,7 @@ $env:BUN_BE_BUN = "1"
 - 2.6.3 仍是 Rune / Psychoscript（contract 1.21），`opencode-desktop.dll` 里的插件 API、manifest 字段和槽位与 2.6.1 一致；安装目录仍是根目录 `opencode-desktop.exe` / `opencode-desktop.dll` / `opencode-cli.exe`。
 - 2.6.3 原生恢复 Home：侧栏与顶部标签页标题栏加入 `sessions-stack` 图标的 Home 按钮（`shell/view/titlebar.rs` 的 `home_button`），`Bind::Home`（`Alt+Home`）从原来的打开会话搜索改为切换 Home 并聚焦 Home 搜索框；Settings 入口从侧栏/标题栏移到 Home。
 - 这与 2.6.1 的 `session-overview` 插件冲突：插件用 `window.overlay` 固定 `pin` 覆盖搜索按钮位置（标签页布局 `left: 52`），并在 Sidebar 布局标题栏左侧追加图标；2.6.3 在搜索按钮前插入原生 Home 后，固定坐标会错位或与原生 Home 重复，`Alt+Home` 命令也会与原生 `Bind::Home` 重复。因此 2.6.3 上把该插件分配为可选安装、推荐不安装。
-- `msys-shell` 与终端：`v2.6.1` 的 `packages/server/src/handlers/persistent-pty.ts` 在 `persistentPty.create` 只透传 `ctx.payload.command`，不解析位置配置里的 `shell`；因此 2.6.1 的 Desktop 持久终端不会跟随全局 `shell`（`install.ps1` 写全局 `shell` 只影响 agent shell / 命令插值 / 服务环境）。`v2.6.3` 在该处理器加入 `configuredShell`（`ShellSelect.resolve({ priority: "config" })`），持久终端才跟随配置的 `shell`。`msys-shell` 的 `install.ps1` / `verify.ps1` 路径探测同时识别 Rune（根目录 CLI）与 Electron（`resources\opencode-cli.exe`）布局，在 2.6.x 上不再因旧路径误报失败。
+- `msys-shell` 与终端：`v2.6.1` 的 `persistentPty.create` 不解析位置配置里的 `shell`，因此 2.6.1 的持久终端不跟随全局 `shell`（只影响 agent shell / 命令插值）；`v2.6.3` 加入 `configuredShell` 后才跟随配置的 `shell`。`install.ps1` / `verify.ps1` 路径探测同时识别 Rune（根目录 CLI）与 Electron（`resources\opencode-cli.exe`）布局。
 - Psychoscript 权限：`plugin_host/services/ui_bindings.rs` 的 `CommandsHost::run` 在 `is_privileged_tier(tier)` 为假时（`Tier::User` / `Tier::Package` 等安装/包插件）只允许运行插件自己贡献的命令；调用内置命令（如 `prompt.submit` / `prompt.submit.alternate`）会返回运行时错误。只有 `Tier::Bundled` / `Tier::Dev` / `Tier::Override` 有内置特权（见 `opencode-plugin-runtime/src/capabilities.rs`）。`Composer` 服务（contract 1.21）有只读的 `Delivery()`、`SendAttachment` 和 `InsertText`，没有提交草稿或指定投递方式的方法。
 - 原生提交规则（`session/inbox/send.rs`）：`SubmitMode::Default` 按 `followUpBehavior`（`Steer` / `Queue`）；`SubmitMode::Alternate`（`Mod+Enter`）使用相反投递；`SubmitMode::QueueFirst`（`Alt+Enter`）运行中始终优先加入队列，与系统设置无关；`SubmitMode::InPlace` 不滚动时间线。
 - 因此 `enter-newline` 2.3.0 的 `runDelivery()` 调用 `Commands.Run("prompt.submit*")` 在 2.6.1 / 2.6.3 上失败，按键落回原生处理；2.4.0 只保留 `newline` 命令（`Composer.InsertText("\n")`），其余投递由用户按原生规则配置“后续消息行为”。2026-12-18 上游 `dev` 的 contract 1.22（PR #72499）把 `Commands.Run` 允许列表扩大到部分 UI / `server-write` 命令，但仍未包含 `prompt.submit*`，`Composer` 也仅增加 `Submitted` 信号等观察接口，仍无提交方法。
@@ -383,7 +313,7 @@ $env:BUN_BE_BUN = "1"
 - 插件运行时在 2.6.7 做了大量性能拆分：`plugin_host` 的 `scopes.rs`、`overlays.rs`、`slots/pills.rs` 拆分并加入缓存，`runtime/` 增加预编译/延迟加载，`bridge/commands/key.rs` 用缓存解析默认按键和 `psbc_web` 占位命令。对现有插件常见插槽和 API 没有破坏性改动。
 - 安全加固（PR #73809 / #73856 / #73886 / #73901）：远程来源 GUI 插件按 `half.server` 限定 `Sessions` / `Tabs` / `Servers` / `Workspace` / `System` / `Notifications` / `App.Route` / `Server.OnEvent`；`Contracts.Use/Provide` 对 `opencode` 与内置插件命名空间要求内置 tier；`Server.RequestAsync` / `RpcAsync` 路径必须以单个 `/` 开头且不能含 `\` 或控制字符；`Console.Lines` / `Clear` / `Eval` 只对特权窗口半开放（`Console.Log/Warn/Error` 仍可用）；`System.OpenPath` 拒绝远程插件并要求 `workspace-write`。本仓库 6 个插件都是本地插件，不使用 `Console` / `Contracts`，请求路径是单个 `/api/...`，不受影响。
 - 其他 2.6.7 变化：移除 `env_secrets` / `idle_compaction` / `wait` 实验、composer media pill；2.6.5 的原生 prompt 快捷键进入 `Settings > Shortcuts > 提示`（中文界面显示英文 `Insert newline` / `Prompt` / `Send prompt` / `Shell` 等系统词条与中文 `排到最前` / `发送时不滚动到底部` / `以另一种方式发送（引导或排队）`）。2.6.7 的 `session.header` 槽位与 `/api/session/:id/move` 仍工作，`session-directory` 的按钮会打开标题为「选择另一个目录以继续此会话」的原生选择器。
-- 服务端插件：`opencode-cli.exe plugin list` 列出 `opencode-lsp` / `msys-shell` / `net-proxy` 等；`lsp` 工具在 agent 会话中可见（Code Mode 下为 `tools.lsp.*`），`lsp.servers` 正常列出内置语言服务器；`msys-shell` 的 shell hook 正常，agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc。2.6.7 中 `persistentPty` 的 `configuredShell` 未另做 GUI 终端实测，沿用 2.6.3+ 的行为说明。
+- 服务端插件：`opencode-cli.exe plugin list` 列出 `opencode-lsp` / `net-proxy` 等；`lsp` 工具在 agent 会话中可见（Code Mode 下为 `tools.lsp.*`），`lsp.servers` 正常列出内置语言服务器。`msys-shell` 当时仍是服务端插件，后于 2027-01-01 改为独立包装器。2.6.7 中 `persistentPty` 的 `configuredShell` 未另做 GUI 终端实测。
 
 ### `composer-tab-lock` 与 Tab 焦点（2026-12-30 源码复核）
 
@@ -406,7 +336,7 @@ $env:BUN_BE_BUN = "1"
 - 2.7.0 release notes 中与本仓库插件相关的 Desktop 变化：长用户提示默认折叠、超过 16 KiB 或 200 行的粘贴转为文本附件（`composer_stage_pasted_text`）、Markdown 表格尺寸/重排改进、GPU 崩溃后回退 CPU 渲染、无障碍与 Windows/Linux 的 `F10`/左 `Alt` 菜单键处理、减少渲染包体与启动延迟；Core 侧移除 `webfetch` 工具改由 Code Mode `fetch()` 获取网页并新增 `opencode_api` 权限，但 `opencode-lsp` 的 `ctx.tool.namespace` / `tool.transform` / `execute.after` 与 `lsp.*` 工具仍正常（1.23 contract 未变）。
 - 实测对应关系：`enter-newline` 2.4.0 在 2.7.0 草稿里 `Enter` / `Shift+Enter` 均换行且不发送（键位仍是 `{"prompt.submit":"none"}`）；`composer-tab-lock` 的 `tab, shift+tab` 命令仍在 Rune 焦点遍历前被 `plugin_host::key` 消费；`net-proxy` 的 `AddComposerPill`（会话页 + 草稿页各一个）、`Popover.Toggle`、`home.main` 槽位与 RPC 正常；`session-directory` 的 `session.header` 按钮 + `Workspace.PickDirectoryAsync` 原生选择器正常；`session-overview` 启用后能打开任务全览（35 个会话）但固定 `left: 52` 覆盖层仍盖住原生 Home，保持可选、推荐不安装。
 - `Settings > Extensions > Plugins` 在 2.7.0 仍列出 7 个本地插件；4 个窗口插件为 On、`session-overview` 为 Off，`plugin_trust` 仍为 4 条，`plugin` 表仅 `session-overview enabled=0`。`opencode-cli.exe plugin list` 列出全部 7 个插件；服务日志 `%USERPROFILE%\.local\share\opencode\log\opencode.log` 中无本地插件加载错误。
-- 本机 `msys-shell` 的 `service.json` 原停留在 2026-12-19（没有 `PROMPT_COMMAND`），导致 `verify.ps1 -Deep` 的 `Service PROMPT_COMMAND sources BASH_ENV` 失败；这是旧安装状态，新版本无关。2027-01-01 13:37 会话空闲后已由独立后台任务自动重跑 `install.ps1`（exit 0），服务环境补齐 `PROMPT_COMMAND`，Desktop 自动重启并重连后台服务，随后 `verify.ps1 -Deep` 全部 PASS。安装脚本不再检查 `OPENCODE_TERMINAL`，可以从 OpenCode 内置终端或 shell 工具运行。
+- 旧状态记录：2026-12 的旧版 `msys-shell` 曾依赖后台服务环境 `PROMPT_COMMAND`，本机 2027-01-01 已完成迁移并清理；当前实现不再读取或修改服务环境。
 
 ## 注意
 

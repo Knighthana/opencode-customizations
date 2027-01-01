@@ -36,7 +36,7 @@ $ErrorActionPreference = 'Stop'
 $configHome = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
 $configDir = Join-Path $configHome 'opencode'
 $statePath = Join-Path $configDir 'net-proxy.json'
-$defaultUpstream = 'http://127.0.0.1:7897'
+$defaultUpstream = 'http://127.0.0.1:7890'
 
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
 
@@ -82,7 +82,7 @@ switch ($Command) {
         Write-Host 'net-proxy: auto (not managing)'
     }
     'upstream' {
-        if (-not $Value) { throw 'Usage: net-proxy.ps1 upstream http://127.0.0.1:7897' }
+        if (-not $Value) { throw 'Usage: net-proxy.ps1 upstream http://127.0.0.1:7890' }
         $uri = $null
         if (-not [Uri]::TryCreate($Value, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'http') {
             throw "Upstream must be an http:// URL, got: $Value"

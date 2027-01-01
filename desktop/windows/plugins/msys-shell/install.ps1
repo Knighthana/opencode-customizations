@@ -1,42 +1,30 @@
 <#
 .SYNOPSIS
-    Install or roll back the msys-shell OpenCode plugin.
+    Install or uninstall the msys-shell MSYS2 bash wrapper.
 
 .DESCRIPTION
     Install:
-      - registers this directory in the global `plugins` array with the
-        `bash`, `msystem`, and `envScript` options;
-      - sets global `shell` to MSYS2 bash for the built-in terminal;
-      - sets the backend service environment BASH_ENV, MSYSTEM,
-        CHERE_INVOKING, and PROMPT_COMMAND (sources bash-env.sh before the
-        first prompt) so the built-in interactive terminal launched by
-        OpenCode Desktop finds the toolchain without touching MSYS2 profiles
-        or the user's rc files;
-      - records the previous values in msys-shell.state.json before changing
-        anything.
+      - runs all checks first (JSON config, bash candidate, wrapper compile);
+      - backs up opencode.json once, before the first install;
+      - creates a small wrapper executable + per-wrapper config under
+        <configDir>\msys-shell\;
+      - writes an install log describing created files and the backup;
+      - edits opencode.json last, changing only its `shell` key to the wrapper.
 
     Uninstall:
-      - restores every value recorded in msys-shell.state.json;
-      - removes the plugin entry and the installer backup;
-      - removes the state file.
+      - restores the whole opencode.json backup (or removes opencode.json if
+        it did not exist before install);
+      - removes the wrapper directory, backup and install log.
 
-    Run from OpenCode or a normal terminal. Changing the service environment
-    stops the background service; OpenCode Desktop automatically restarts and
-    reconnects to it.
+    No background service environment is read or modified.
 
 .PARAMETER Uninstall
-    Roll back the installation and restore the previous config/environment.
+    Restore the pre-install opencode.json backup and remove wrapper files.
 
 .PARAMETER BashPath
     Ordered list of candidate paths to <msys2>\usr\bin\bash.exe. Invalid
     entries are skipped; if the whole explicit list is unusable the installer
-    fails instead of falling back to automatic discovery. If omitted, saved
-    state, MSYS2_ROOT, common guesses and PATH are scanned.
-
-.PARAMETER ShellDiscoveryFile
-    Optional file containing the JSON output of
-    `opencode-cli.exe api get /api/config/shell`. Mostly useful for offline
-    installs and tests; by default the bundled CLI is queried.
+    fails instead of falling back to automatic discovery.
 
 .PARAMETER Msystem
     MSYS2 environment prefix: UCRT64 (default), MINGW64, MINGW32, CLANG64,
@@ -44,13 +32,14 @@
 
 .PARAMETER ConfigDir
     Global OpenCode config directory. Defaults to %USERPROFILE%\.config\opencode.
-    Useful for installer tests.
-
-.PARAMETER NoServiceEnv
-    Do not read or modify the backend service environment. Useful for tests.
 
 .PARAMETER CliPath
-    Path to opencode-cli.exe. Defaults to the one bundled with OpenCode Desktop.
+    Path to opencode-cli.exe, used only for optional /api/config/shell
+    discovery de-duplication. Defaults to the bundled CLI.
+
+.PARAMETER ShellDiscoveryFile
+    Optional file with the JSON output of /api/config/shell; avoids calling
+    the CLI (useful offline and in tests).
 #>
 [CmdletBinding()]
 param(
@@ -59,9 +48,13 @@ param(
     [ValidateSet("UCRT64", "MINGW64", "MINGW32", "CLANG64", "CLANG32", "CLANGARM64", "MSYS")]
     [string]$Msystem = "UCRT64",
     [string]$ConfigDir,
-    [switch]$NoServiceEnv,
     [string]$CliPath,
-    [string]$ShellDiscoveryFile
+    [string]$ShellDiscoveryFile,
+    [switch]$Rebuild,
+    [string]$Compiler,
+    [string]$CscPath,
+    [switch]$AllowDotNetFallback,
+    [switch]$NonInteractive
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,57 +64,164 @@ if (-not (Test-Path -LiteralPath $compat)) {
     throw "shared helper not found: $compat"
 }
 . $compat
+$wrapperHelpers = Join-Path $PSScriptRoot '_wrapper.ps1'
+if (-not (Test-Path -LiteralPath $wrapperHelpers)) { throw "wrapper helper not found: $wrapperHelpers" }
+. $wrapperHelpers
 
-$pluginId = 'msys-shell'
 $pluginDir = $PSScriptRoot
-$pluginPath = ((Resolve-Path -LiteralPath $pluginDir).Path -replace '\\', '/').TrimEnd('/')
 $configDir = if ($ConfigDir) { $ConfigDir } else { Join-Path $HOME '.config\opencode' }
 $configPath = Join-Path $configDir 'opencode.json'
 $jsoncPath = Join-Path $configDir 'opencode.jsonc'
-$statePath = Join-Path $configDir 'msys-shell.state.json'
 $backupPath = Join-Path $configDir 'opencode.json.msys-shell.bak'
-$schema = 'https://opencode.ai/config.json'
-$envScript = $pluginPath + '/bash-env.sh'
-$promptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
-$managedEnv = @('BASH_ENV', 'MSYSTEM', 'CHERE_INVOKING', 'PROMPT_COMMAND')
+$logPath = Join-Path $configDir 'msys-shell.install-log.json'
+$legacyStatePath = Join-Path $configDir 'msys-shell.state.json'
+$stateDir = Join-Path $configDir 'msys-shell'
+$sourceC = Join-Path $pluginDir 'msys-bash.c'
+$sourceCs = Join-Path $pluginDir 'msys-bash.cs'
+$versionPath = Join-Path $pluginDir 'wrapper-version.json'
+$msystemValue = $Msystem.ToUpperInvariant()
+$legacyPromptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
+$pluginPathNorm = (((Resolve-Path -LiteralPath $pluginDir).Path -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
+
+function Get-NormalizedPluginPath([string]$Value) {
+    if (-not $Value) { return '' }
+    return (($Value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
+}
+
+function Get-PluginEntryPackage([object]$Entry) {
+    if ($Entry -is [string]) { return $Entry }
+    if ($Entry -is [System.Collections.IDictionary] -and $Entry.Contains('package')) {
+        return [string]$Entry['package']
+    }
+    return $null
+}
+
+# Removes old msys-shell plugin entries from a config object before it is
+# backed up or written. Returns the removed package strings.
+function Remove-LegacyPluginEntries([object]$Config) {
+    $removed = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $Config -or -not $Config.Contains('plugins') -or $null -eq $Config['plugins']) {
+        return @()
+    }
+    $kept = New-Object System.Collections.Generic.List[object]
+    foreach ($entry in @($Config['plugins'])) {
+        $package = Get-PluginEntryPackage $entry
+        $norm = Get-NormalizedPluginPath $package
+        $isLegacy = $false
+        if ($norm) {
+            if ($norm -eq $pluginPathNorm) { $isLegacy = $true }
+            elseif ($norm -match '(^|/)msys-shell$') { $isLegacy = $true }
+        }
+        if ($isLegacy) {
+            $removed.Add([string]$package)
+        }
+        else {
+            $kept.Add($entry)
+        }
+    }
+    if ($removed.Count -gt 0) {
+        if ($kept.Count -eq 0) {
+            $Config.Remove('plugins')
+        }
+        else {
+            $Config['plugins'] = $kept.ToArray()
+        }
+    }
+    return @($removed)
+}
+
+# Removes known leftovers of the old service-environment implementation from
+# service.json. Returns the removed variable names.
+function Clear-LegacyServiceEnv([string]$Dir) {
+    $removed = @()
+    $servicePath = Join-Path $Dir 'service.json'
+    if (-not (Test-Path -LiteralPath $servicePath -PathType Leaf)) { return @() }
+    try {
+        $root = ConvertFrom-JsonHashtable (Read-Utf8Text $servicePath)
+    }
+    catch {
+        Write-Warning "Could not parse $servicePath; skipping legacy service env cleanup."
+        return @()
+    }
+    if ($null -eq $root -or -not $root.Contains('env') -or $null -eq $root['env']) { return @() }
+    $envMap = $root['env']
+    if (-not ($envMap -is [System.Collections.IDictionary])) { return @() }
+    $legacyFound = $false
+    foreach ($key in @($envMap.Keys)) {
+        $k = [string]$key
+        $v = [string]$envMap[$key]
+        if ($k -ieq 'BASH_ENV') {
+            if ((Get-NormalizedPluginPath $v) -match '(^|/)plugins/msys-shell/bash-env\.sh$' -or (Get-NormalizedPluginPath $v) -match '(^|/)msys-shell/bash-env\.sh$') {
+                $legacyFound = $true
+            }
+        }
+        if ($k -ieq 'PROMPT_COMMAND' -and $v -ceq $legacyPromptCommand) {
+            $legacyFound = $true
+        }
+    }
+    if (-not $legacyFound) { return @() }
+    foreach ($managed in @('BASH_ENV', 'MSYSTEM', 'CHERE_INVOKING', 'PROMPT_COMMAND')) {
+        $foundKey = $null
+        foreach ($key in @($envMap.Keys)) {
+            if ([string]$key -ieq $managed) { $foundKey = [string]$key; break }
+        }
+        if ($foundKey) {
+            $envMap.Remove($foundKey)
+            $removed += $managed
+        }
+    }
+    if ($envMap.Count -eq 0) {
+        $root.Remove('env')
+    }
+    Write-TextAtomic $servicePath ($root | ConvertTo-Json -Depth 50)
+    return @($removed)
+}
 
 if (Test-Path -LiteralPath $jsoncPath) {
     throw @"
 Found $jsoncPath.
-This installer only edits opencode.json and an opencode.jsonc may take precedence.
-Add this entry to the `plugins` array there by hand:
-
-  { "package": "$pluginPath", "options": { "bash": "<msys2>/usr/bin/bash.exe", "msystem": "$Msystem", "envScript": "$envScript" } }
-
-and set `shell` to the same bash path.
+This installer only edits opencode.json and cannot safely rewrite opencode.jsonc
+without losing comments/formatting. Move the settings into opencode.json and
+rerun, or merge by hand.
 "@
 }
 
-$msystemValue = $Msystem.ToUpperInvariant()
-
-function Normalize-PluginPath([string]$value) {
-    if (-not $value) { return '' }
-    return (($value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
-}
-
-function Test-LocalPluginPath([string]$value) {
-    if (-not $value) { return $false }
-    return $value -match '^(?:[A-Za-z]:[\\/]|\\\\|/)'
-}
-
-function Get-PackageEntry([object]$entry) {
-    if ($entry -is [string]) { return $entry }
-    if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('package')) {
-        return [string]$entry['package']
+function Write-TextAtomic([string]$Path, [string]$Text) {
+    $dir = Split-Path -Parent $Path
+    if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    $temp = $Path + '.tmp-' + [Guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::WriteAllText($temp, $Text, $script:Utf8NoBom)
+        if (Test-Path -LiteralPath $Path) {
+            Move-Item -LiteralPath $temp -Destination $Path -Force
+        }
+        else {
+            [IO.File]::Move($temp, $Path)
+        }
     }
-    return $null
+    finally {
+        if (Test-Path -LiteralPath $temp) {
+            Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
-function Get-EntryOptions([object]$entry) {
-    if ($entry -is [System.Collections.IDictionary] -and $entry.Contains('options')) {
-        return $entry['options']
+function Write-BytesAtomic([string]$Path, [byte[]]$Bytes) {
+    $temp = $Path + '.tmp-' + [Guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::WriteAllBytes($temp, $Bytes)
+        if (Test-Path -LiteralPath $Path) {
+            Move-Item -LiteralPath $temp -Destination $Path -Force
+        }
+        else {
+            [IO.File]::Move($temp, $Path)
+        }
     }
-    return $null
+    finally {
+        if (Test-Path -LiteralPath $temp) {
+            Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 $currentLocation = ''
@@ -131,9 +231,38 @@ function New-CandidateRecord([string]$Raw, [string]$Source, [bool]$AutoLayout) {
     return [pscustomobject]@{ Raw = $Raw; Source = $Source; AutoLayout = $AutoLayout }
 }
 
-function Add-DesktopShellCandidates([hashtable]$Map, [string]$Cli, [string]$DiscoveryFile, [bool]$QueryLive) {
-    # Phase 2 input: Desktop's own discovered shells. Their raw `path` strings
-    # are kept so reusing one does not create a second GUI menu entry.
+function Resolve-Cli {
+    if ($CliPath) { return $CliPath }
+    if ($env:LOCALAPPDATA) {
+        foreach ($relative in @(
+            'Programs\ai.opencode.desktop\opencode-cli.exe',
+            'Programs\ai.opencode.desktop\resources\opencode-cli.exe'
+        )) {
+            $bundled = Join-Path $env:LOCALAPPDATA $relative
+            if (Test-Path -LiteralPath $bundled) { return $bundled }
+        }
+    }
+    return $null
+}
+
+function Invoke-Cli([string]$cli, [string[]]$Arguments) {
+    $stdout = [IO.Path]::GetTempFileName()
+    $stderr = [IO.Path]::GetTempFileName()
+    try {
+        $process = Start-Process -FilePath $cli -ArgumentList $Arguments -NoNewWindow -Wait -PassThru `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        return [pscustomobject]@{
+            Code = $process.ExitCode
+            Out  = Read-Utf8Text $stdout
+            Err  = Read-Utf8Text $stderr
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Add-DesktopShellCandidates([hashtable]$Map, [string]$Cli, [string]$DiscoveryFile) {
     $entries = @()
     if ($DiscoveryFile) {
         if (-not (Test-Path -LiteralPath $DiscoveryFile -PathType Leaf)) {
@@ -147,7 +276,7 @@ function Add-DesktopShellCandidates([hashtable]$Map, [string]$Cli, [string]$Disc
             throw "Could not parse shell discovery file: $($_.Exception.Message)"
         }
     }
-    elseif ($QueryLive -and $Cli -and (Test-Path -LiteralPath $Cli -PathType Leaf)) {
+    elseif ($Cli -and (Test-Path -LiteralPath $Cli -PathType Leaf)) {
         $result = Invoke-Cli $Cli @('api', 'get', '/api/config/shell')
         if ($result.Code -eq 0 -and $result.Out.Trim()) {
             try {
@@ -168,8 +297,6 @@ function Add-DesktopShellCandidates([hashtable]$Map, [string]$Cli, [string]$Disc
             $raw = $entry
         }
         if (-not $raw) { continue }
-        # No base directory: relative paths are not guessed against the current
-        # directory. Environment variables/tilde are expanded by the helper.
         $identity = Get-FileIdentity $raw
         if ($null -eq $identity) { continue }
         if (-not $Map.ContainsKey($identity.Key)) {
@@ -182,13 +309,10 @@ function Resolve-BashSelection {
     param(
         [string[]]$ExplicitBash,
         [bool]$ExplicitProvided,
-        [object]$State,
-        [string]$ExistingPluginBash,
+        [object]$PriorLog,
         [hashtable]$DesktopDiscovery
     )
 
-    # Phase 1: discovery. Collect every plausible bash candidate in priority
-    # order; nothing is validated, deduplicated or filtered here.
     $candidates = New-Object System.Collections.Generic.List[object]
     if ($ExplicitProvided) {
         if ($null -eq $ExplicitBash -or @($ExplicitBash).Count -eq 0) {
@@ -201,11 +325,8 @@ function Resolve-BashSelection {
             }
         }
     }
-    if ($ExistingPluginBash) {
-        $candidates.Add((New-CandidateRecord $ExistingPluginBash 'config' $false))
-    }
-    if ($State -and $State.Contains('bash') -and $State['bash']) {
-        $candidates.Add((New-CandidateRecord ([string]$State['bash']) 'state' $false))
+    if ($PriorLog -and $PriorLog.Contains('bash') -and $PriorLog['bash']) {
+        $candidates.Add((New-CandidateRecord ([string]$PriorLog['bash']) 'log' $false))
     }
     if ($env:MSYS2_ROOT) {
         try { $candidates.Add((New-CandidateRecord (Join-Path $env:MSYS2_ROOT 'usr\bin\bash.exe') 'MSYS2_ROOT' $true)) } catch {}
@@ -242,8 +363,6 @@ function Resolve-BashSelection {
         }
     }
 
-    # Phase 2: validate, deduplicate by real file identity, then map a selected
-    # file already discovered by Desktop back to Desktop's raw path string.
     $valid = New-Object System.Collections.Generic.List[object]
     $manualValid = New-Object System.Collections.Generic.List[object]
     $outcomes = New-Object System.Collections.Generic.List[object]
@@ -281,8 +400,6 @@ function Resolve-BashSelection {
                 if ($candidate.Source -eq 'BashPath') { $manualValid.Add($record) }
             }
             else {
-                # Self-duplicate of an earlier candidate: same real file. Keep
-                # the earlier (higher priority/order) record.
                 $reason = 'duplicate of earlier candidate'
             }
         }
@@ -320,359 +437,250 @@ function Resolve-BashSelection {
         Bash = $output
         Source = $selected.Source
         IdentityKey = $selected.Key
-        Valid = $valid
-        Outcomes = $outcomes
     }
 }
 
-function Resolve-Cli {
-    if ($CliPath) { return $CliPath }
-    if ($env:LOCALAPPDATA) {
-        # Rune (2.6+) keeps the CLI beside the desktop launcher; Electron
-        # (2.5.1 and earlier) keeps it under resources\.
-        foreach ($relative in @(
-            'Programs\ai.opencode.desktop\opencode-cli.exe',
-            'Programs\ai.opencode.desktop\resources\opencode-cli.exe'
-        )) {
-            $bundled = Join-Path $env:LOCALAPPDATA $relative
-            if (Test-Path -LiteralPath $bundled) { return $bundled }
-        }
-    }
-    return $null
-}
-
-function Invoke-Cli([string]$cli, [string[]]$Arguments) {
-    $stdout = [IO.Path]::GetTempFileName()
-    $stderr = [IO.Path]::GetTempFileName()
+# Read only what preflight needs; no files are modified before every check passes.
+$priorLog = $null
+if (Test-Path -LiteralPath $logPath) {
     try {
-        $argumentLine = Join-WindowsArguments $Arguments
-        $process = Start-Process -FilePath $cli -ArgumentList $argumentLine -NoNewWindow -Wait -PassThru `
-            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-        return [pscustomobject]@{
-            Code = $process.ExitCode
-            Out  = Read-Utf8Text $stdout
-            Err  = Read-Utf8Text $stderr
-        }
-    }
-    finally {
-        Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Get-ServiceEnvMap([string]$cli) {
-    $result = Invoke-Cli $cli @('service', 'get', 'env')
-    if ($result.Code -ne 0) {
-        throw "Could not read service environment: $($result.Err.Trim())"
-    }
-    $text = $result.Out.Trim()
-    if (-not $text) { return [ordered]@{} }
-    return ConvertFrom-JsonHashtable $text
-}
-
-function Set-ServiceEnv([string]$cli, [string]$Name, [string]$Value) {
-    $result = Invoke-Cli $cli @('service', 'set', 'env', $Name, $Value)
-    if ($result.Code -ne 0) {
-        throw "opencode service set env $Name failed: $($result.Err.Trim())"
-    }
-    Start-Sleep -Milliseconds 900
-}
-
-function Unset-ServiceEnv([string]$cli, [string]$Name) {
-    $result = Invoke-Cli $cli @('service', 'unset', 'env', $Name)
-    if ($result.Code -ne 0) {
-        throw "opencode service unset env $Name failed: $($result.Err.Trim())"
-    }
-    Start-Sleep -Milliseconds 900
-}
-
-$state = $null
-if (Test-Path -LiteralPath $statePath) {
-    try {
-        $state = ConvertFrom-JsonHashtable (Read-Utf8Text $statePath)
+        $priorLog = ConvertFrom-JsonHashtable (Read-Utf8Text $logPath)
     }
     catch {
-        throw "Could not parse $statePath. Restore config/service environment manually or fix/remove the state file: $($_.Exception.Message)"
+        throw "Could not parse install log $logPath. Restore from backup manually or remove the log: $($_.Exception.Message)"
     }
 }
 
 if ($Uninstall) {
-    $config = $null
-    if (Test-Path -LiteralPath $configPath) {
-        try {
-            $config = ConvertFrom-JsonHashtable (Read-Utf8Text $configPath)
+    if ($null -eq $priorLog) {
+        Write-Host "msys-shell: no install log at $logPath; nothing to uninstall."
+        exit 0
+    }
+    $configExistedBefore = $true
+    if ($priorLog.Contains('configExisted')) { $configExistedBefore = [bool]$priorLog['configExisted'] }
+    if ($configExistedBefore) {
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+            throw "Backup $backupPath is missing; cannot restore opencode.json. Restore it manually using the install log."
         }
+        $bytes = [IO.File]::ReadAllBytes($backupPath)
+        Write-BytesAtomic $configPath $bytes
+    }
+    elseif (Test-Path -LiteralPath $configPath) {
+        Remove-Item -LiteralPath $configPath -Force
+    }
+    $dirRemoved = $true
+    if (Test-Path -LiteralPath $stateDir) {
+        try { Remove-Item -LiteralPath $stateDir -Recurse -Force -ErrorAction Stop }
         catch {
-            throw "Could not parse $configPath as JSON. Remove the plugin entry and restore `shell` by hand."
+            $dirRemoved = $false
+            Write-Warning "Could not fully remove $stateDir (a running wrapper may hold a file): $($_.Exception.Message)"
         }
     }
-    else {
-        $config = [ordered]@{}
-    }
-
-    $plugins = @()
-    if ($config.Contains('plugins') -and $null -ne $config['plugins']) {
-        $plugins = @($config['plugins'])
-    }
-
-    $target = Normalize-PluginPath $pluginPath
-    $kept = @($plugins | Where-Object {
-            $value = Get-PackageEntry $_
-            if ($null -eq $value) { return $true }
-            if ((Normalize-PluginPath $value) -eq $target) { return $false }
-            if ((Test-LocalPluginPath $value) -and
-                -not (Test-Path -LiteralPath $value) -and
-                ((Split-Path -Leaf $value) -ieq $pluginId)) {
-                return $false
-            }
-            return $true
-        })
-
-    if ($config.Contains('plugins')) {
-        $config['plugins'] = @($kept)
-    }
-
-    $previous = $null
-    if ($state -and $state.Contains('previous')) { $previous = $state['previous'] }
-
-    if ($previous -and $previous.Contains('shell')) {
-        $shellRecord = $previous['shell']
-        if ($shellRecord['present']) {
-            $config['shell'] = [string]$shellRecord['value']
-        }
-        elseif ($config.Contains('shell')) {
-            $config.Remove('shell')
-        }
-    }
-
-    if (Test-Path -LiteralPath $configPath) {
-        $json = $config | ConvertTo-Json -Depth 100
-        Write-Utf8Text $configPath $json
-    }
-
-    if (-not $NoServiceEnv) {
-        if ($previous -and $previous.Contains('serviceEnv')) {
-            $previousEnv = $previous['serviceEnv']
-            $cli = Resolve-Cli
-            if (-not $cli -or -not (Test-Path -LiteralPath $cli)) {
-                throw 'opencode-cli.exe not found; cannot restore service environment. Pass -CliPath or use -NoServiceEnv.'
-            }
-            $currentEnv = Get-ServiceEnvMap $cli
-            foreach ($key in @($previousEnv.Keys)) {
-                $record = $previousEnv[$key]
-                $existingKey = Get-EnvMapKey $currentEnv $key
-                $presentNow = [bool]$existingKey
-                if ($record['present']) {
-                    $wanted = [string]$record['value']
-                    if (-not $presentNow -or [string]$currentEnv[$existingKey] -ne $wanted) {
-                        $targetKey = if ($existingKey) { $existingKey } else { $key }
-                        Set-ServiceEnv $cli $targetKey $wanted
-                    }
-                }
-                elseif ($presentNow) {
-                    Unset-ServiceEnv $cli $existingKey
-                }
-            }
-        }
-    }
-
-    if (Test-Path -LiteralPath $statePath) {
-        Remove-Item -LiteralPath $statePath -Force
+    if (-not $dirRemoved) {
+        # Keep the backup and install log so uninstall can be retried after
+        # leaving the wrapped shell; config itself has already been restored.
+        Write-Host "msys-shell: opencode.json restored, but wrapper files are still in use."
+        Write-Host 'Run "install.ps1 -Uninstall" again from a normal terminal (or after switching shell) to finish cleanup.'
+        exit 0
     }
     if (Test-Path -LiteralPath $backupPath) {
-        Remove-Item -LiteralPath $backupPath -Force
+        Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
     }
-
-    Write-Host "msys-shell: removed from $configPath"
-    if (-not $NoServiceEnv) {
-        Write-Host 'msys-shell: service environment restored (the service restarts automatically).'
+    if (Test-Path -LiteralPath $legacyStatePath) {
+        Remove-Item -LiteralPath $legacyStatePath -Force -ErrorAction SilentlyContinue
     }
-    Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop to unload the plugin.'
+    Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+    Write-Host "msys-shell: uninstalled (config restored from backup)."
+    Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop.'
     exit 0
 }
 
-# ------------------------------- install ---------------------------------
-
-$cli = $null
-$currentEnv = $null
-if (-not $NoServiceEnv) {
-    $cli = Resolve-Cli
-    if (-not $cli -or -not (Test-Path -LiteralPath $cli)) {
-        throw 'opencode-cli.exe not found. Pass -CliPath <path> or use -NoServiceEnv.'
-    }
-    $currentEnv = Get-ServiceEnvMap $cli
-}
-
-if (Test-Path -LiteralPath $configPath) {
+# ------------------------------- preflight -------------------------------
+$configExisted = Test-Path -LiteralPath $configPath
+$config = [ordered]@{}
+$originalConfigBytes = $null
+if ($configExisted) {
     try {
+        $originalConfigBytes = [IO.File]::ReadAllBytes($configPath)
         $config = ConvertFrom-JsonHashtable (Read-Utf8Text $configPath)
+        if ($null -eq $config) { $config = [ordered]@{} }
     }
     catch {
-        throw "Could not parse $configPath as JSON. Add the plugin entry and `shell` by hand instead."
+        throw "Could not parse $configPath as JSON. Fix it before installing."
     }
 }
-else {
-    $config = [ordered]@{}
-}
-
-$existingPluginBash = ''
-if ($config.Contains('plugins') -and $null -ne $config['plugins']) {
-    $targetPath = Normalize-PluginPath $pluginPath
-    foreach ($pluginEntry in @($config['plugins'])) {
-        if ((Normalize-PluginPath (Get-PackageEntry $pluginEntry)) -ne $targetPath) { continue }
-        $existingOptions = Get-EntryOptions $pluginEntry
-        if ($existingOptions -is [System.Collections.IDictionary] -and $existingOptions.Contains('bash')) {
-            $existingPluginBash = [string]$existingOptions['bash']
-        }
-        break
-    }
-}
+$removedConfigEntries = @(Remove-LegacyPluginEntries $config)
 
 $desktopDiscovery = @{}
-$queryLive = (-not $NoServiceEnv)
-Add-DesktopShellCandidates $desktopDiscovery $cli $ShellDiscoveryFile $queryLive
+$cli = Resolve-Cli
+Add-DesktopShellCandidates $desktopDiscovery $cli $ShellDiscoveryFile
 $explicitProvided = $PSBoundParameters.ContainsKey('BashPath')
-$selection = Resolve-BashSelection -ExplicitBash $BashPath -ExplicitProvided $explicitProvided -State $state -ExistingPluginBash $existingPluginBash -DesktopDiscovery $desktopDiscovery
+$selection = Resolve-BashSelection -ExplicitBash $BashPath -ExplicitProvided $explicitProvided -PriorLog $priorLog -DesktopDiscovery $desktopDiscovery
 $bash = $selection.Bash
 
-if (-not $config.Contains('$schema')) {
-    $config['$schema'] = $schema
+# Resolve/acquire wrapper before touching backup or opencode.json. Failure,
+# missing compiler, user refusal and probe failure must leave config untouched.
+if (-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) {
+    throw "wrapper version file not found: $versionPath"
 }
+$versionInfo = ConvertFrom-JsonHashtable (Read-Utf8Text $versionPath)
+$expectedAbi = [int]$versionInfo['abi']
+$expectedBuild = [int]$versionInfo['build']
+$hostArch = Get-HostArchitecture
+$plan = Get-WrapperPlan -Config $config -Bash $bash -Msystem $msystemValue -ExpectedAbi $expectedAbi -ExpectedBuild $expectedBuild -HostArch $hostArch
 
-$previous = $null
-if ($state -and $state.Contains('previous')) {
-    $previous = $state['previous']
+try {
+
+# Backup handling: only a backup recorded by an install log is trusted on
+# reinstall. Without a log (first install of this scheme), always refresh or
+# remove any leftover .bak so an unowned stale file can never be restored.
+$removedBackupEntries = @()
+if ($null -ne $priorLog) {
+    $configExistedBefore = if ($priorLog.Contains('configExisted')) { [bool]$priorLog['configExisted'] } else { Test-Path -LiteralPath $backupPath -PathType Leaf }
+    $previousShell = if ($priorLog.Contains('previousShell')) { $priorLog['previousShell'] } else { $null }
+    if ($configExistedBefore) {
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+            throw "Install log records a backup but $backupPath is missing; restore opencode.json manually or remove the log."
+        }
+        try {
+            $backupConfig = ConvertFrom-JsonHashtable (Read-Utf8Text $backupPath)
+            if ($null -ne $backupConfig) {
+                $removedBackupEntries = @(Remove-LegacyPluginEntries $backupConfig)
+                if ($removedBackupEntries.Count -gt 0) {
+                    Write-TextAtomic $backupPath ($backupConfig | ConvertTo-Json -Depth 100)
+                }
+            }
+        }
+        catch {
+            throw "Could not parse backup $backupPath as JSON: $($_.Exception.Message)"
+        }
+    }
 }
 else {
+    $configExistedBefore = $configExisted
     $previousShell = [ordered]@{ present = $false; value = $null }
     if ($config.Contains('shell')) {
         $previousShell['present'] = $true
         $previousShell['value'] = $config['shell']
     }
-    $previousEnv = [ordered]@{}
-    foreach ($key in $managedEnv) {
-        $record = [ordered]@{ present = $false; value = $null }
-        $existingKey = Get-EnvMapKey $currentEnv $key
-        if ($existingKey) {
-            $record['present'] = $true
-            $record['value'] = [string]$currentEnv[$existingKey]
+    if ($configExistedBefore) {
+        if ($removedConfigEntries.Count -gt 0) {
+            # Backup must not resurrect the old plugin entry: store the
+            # sanitized config (old shell, plugin entries removed).
+            Write-TextAtomic $backupPath ($config | ConvertTo-Json -Depth 100)
         }
-        $previousEnv[$key] = $record
-    }
-    $previous = [ordered]@{
-        shell      = $previousShell
-        serviceEnv = $previousEnv
-    }
-}
-
-if (-not $previous.Contains('serviceEnv') -or $null -eq $previous['serviceEnv']) {
-    $previous['serviceEnv'] = [ordered]@{}
-}
-$previousEnv = $previous['serviceEnv']
-# State written by older installers has no PROMPT_COMMAND record; add it before
-# this install changes it so uninstall can still restore the pre-install state.
-foreach ($key in $managedEnv) {
-    if ($previousEnv.Contains($key)) { continue }
-    $record = [ordered]@{ present = $false; value = $null }
-    $existingKey = Get-EnvMapKey $currentEnv $key
-    if ($existingKey) {
-        $record['present'] = $true
-        $record['value'] = [string]$currentEnv[$existingKey]
-    }
-    $previousEnv[$key] = $record
-}
-
-# Earlier msys-shell builds tried to inject PATH into the service environment.
-# opencode-pty rebuilds PATH from the Windows registry for the built-in
-# terminal, so that override never helped it; undo it before switching to
-# PROMPT_COMMAND and drop the record so uninstall does not touch PATH again.
-if (-not $NoServiceEnv) {
-    $legacyPathKey = Get-EnvMapKey $previousEnv 'PATH'
-    if ($legacyPathKey) {
-        $legacyPathRecord = $previousEnv[$legacyPathKey]
-        $currentPathKey = Get-EnvMapKey $currentEnv 'PATH'
-        if ($legacyPathRecord['present']) {
-            $wantedLegacyPath = [string]$legacyPathRecord['value']
-            if (-not $currentPathKey -or [string]$currentEnv[$currentPathKey] -ne $wantedLegacyPath) {
-                $targetKey = if ($currentPathKey) { $currentPathKey } else { 'PATH' }
-                Set-ServiceEnv $cli $targetKey $wantedLegacyPath
-                $currentEnv[$targetKey] = $wantedLegacyPath
-            }
+        else {
+            Write-BytesAtomic $backupPath $originalConfigBytes
         }
-        elseif ($currentPathKey) {
-            Unset-ServiceEnv $cli $currentPathKey
-            $currentEnv.Remove($currentPathKey)
-        }
-        $previousEnv.Remove($legacyPathKey)
+    }
+    elseif (Test-Path -LiteralPath $backupPath) {
+        Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
     }
 }
 
-$existing = @()
-if ($config.Contains('plugins') -and $null -ne $config['plugins']) {
-    $existing = @($config['plugins'])
+if ($plan.Action -eq 'reused') {
+    $wrapperPath = $plan.TargetPath
+    $confPath = [IO.Path]::ChangeExtension($wrapperPath, '.conf')
 }
-$target = Normalize-PluginPath $pluginPath
-$kept = @($existing | Where-Object {
-        $value = Get-PackageEntry $_
-        if ($null -eq $value) { return $true }
-        if ((Normalize-PluginPath $value) -eq $target) { return $false }
-        if ((Test-LocalPluginPath $value) -and
-            -not (Test-Path -LiteralPath $value) -and
-            ((Split-Path -Leaf $value) -ieq $pluginId)) {
-            return $false
-        }
-        return $true
-    })
+else {
+    New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+    $targetWin = $plan.TargetPath
+    $needCopy = $true
+    if (Test-Path -LiteralPath $targetWin -PathType Leaf) {
+        $existingSha = (Get-FileHash -LiteralPath $targetWin -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($existingSha -eq $plan.Sha256) { $needCopy = $false }
+    }
+    if ($needCopy) {
+        [IO.File]::Copy($plan.SourcePath, $targetWin, $true)
+    }
+    $wrapperPath = $plan.TargetPath
+    $confPath = [IO.Path]::ChangeExtension($wrapperPath, '.conf')
+}
+if ($plan.TempDir -and (Test-Path -LiteralPath $plan.TempDir)) {
+    Remove-Item -LiteralPath $plan.TempDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-TextAtomic $confPath ("bash=$bash`nmsystem=$msystemValue`n")
 
-$entry = [ordered]@{
-    package = $pluginPath
-    options = [ordered]@{
-        bash      = $bash
-        msystem   = $msystemValue
-        envScript = $envScript
+# Simple leftover cleanup (no migration framework): old wrapper files, old
+# state file, and obvious old service-env variables are removed when found.
+$legacyFilesRemoved = New-Object System.Collections.Generic.List[string]
+foreach ($file in @(Get-ChildItem -LiteralPath $stateDir -File -ErrorAction SilentlyContinue)) {
+    $full = ($file.FullName -replace '\\', '/').ToLowerInvariant()
+    $keepExe = $wrapperPath.ToLowerInvariant()
+    $keepConf = ($confPath -replace '\\', '/').ToLowerInvariant()
+    if ($full -eq $keepExe -or $full -eq $keepConf) { continue }
+    try {
+        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+        $legacyFilesRemoved.Add($file.Name)
+    }
+    catch {}
+}
+$legacyStateRemoved = $false
+if (Test-Path -LiteralPath $legacyStatePath) {
+    Remove-Item -LiteralPath $legacyStatePath -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $legacyStatePath)) { $legacyStateRemoved = $true }
+}
+$legacyServiceEnvRemoved = @(Clear-LegacyServiceEnv $configDir)
+$removedLegacyAll = @((@($removedConfigEntries) + @($removedBackupEntries)) | Select-Object -Unique)
+$changedKeys = @('shell')
+if ($removedConfigEntries.Count -gt 0) { $changedKeys = @('plugins', 'shell') }
+
+# Write the operation log before changing config; config is the last write.
+$logData = [ordered]@{
+    version               = 3
+    kind                  = 'install-log'
+    installedAtUtc        = [DateTime]::UtcNow.ToString('o')
+    config                = ($configPath -replace '\\', '/')
+    configExisted         = $configExistedBefore
+    backup                = if ($configExistedBefore) { $backupPath -replace '\\', '/' } else { $null }
+    wrapperDir            = $stateDir -replace '\\', '/'
+    files                 = @(
+        ($wrapperPath),
+        ($confPath -replace '\\', '/')
+    )
+    changedKeys           = @($changedKeys)
+    previousShell         = $previousShell
+    bash                  = $bash
+    msystem               = $msystemValue
+    removedLegacyPlugins  = @($removedLegacyAll)
+    legacyStateRemoved    = $legacyStateRemoved
+    legacyServiceEnvRemoved = @($legacyServiceEnvRemoved)
+    legacyFilesRemoved    = @($legacyFilesRemoved)
+    wrapperMode           = $plan.Mode
+    wrapperAbi            = $plan.Abi
+    wrapperBuild          = $plan.Build
+    wrapperArch           = $plan.Arch
+    wrapperSha256         = $plan.Sha256
+    wrapperSource         = $plan.Source
+    wrapperCompiler       = $plan.Compiler
+    wrapperCompilerVersion = $plan.CompilerVersion
+    wrapperRebuildReason  = $plan.RebuildReason
+}
+Write-TextAtomic $logPath ($logData | ConvertTo-Json -Depth 20)
+
+$config['shell'] = $wrapperPath
+Write-TextAtomic $configPath ($config | ConvertTo-Json -Depth 100)
+
+}
+finally {
+    if ($null -ne $plan -and $plan.TempDir -and (Test-Path -LiteralPath $plan.TempDir)) {
+        Remove-Item -LiteralPath $plan.TempDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
-$config['plugins'] = @($kept + @($entry))
-$config['shell'] = $bash
 
-$stateData = [ordered]@{
-    version  = 1
-    plugin   = $pluginPath
-    bash     = $bash
-    msystem  = $msystemValue
-    envScript = $envScript
-    previous = $previous
-}
-
-New-Item -ItemType Directory -Force -Path $configDir | Out-Null
-if ((Test-Path -LiteralPath $configPath) -and -not (Test-Path -LiteralPath $backupPath)) {
-    Copy-Item -LiteralPath $configPath -Destination $backupPath
-}
-Write-Utf8Text $statePath ($stateData | ConvertTo-Json -Depth 100)
-Write-Utf8Text $configPath ($config | ConvertTo-Json -Depth 100)
-
-if (-not $NoServiceEnv) {
-    $desired = [ordered]@{
-        BASH_ENV       = $envScript
-        MSYSTEM        = $msystemValue
-        CHERE_INVOKING = '1'
-        PROMPT_COMMAND = $promptCommand
-    }
-    foreach ($key in $managedEnv) {
-        $wanted = [string]$desired[$key]
-        $existingKey = Get-EnvMapKey $currentEnv $key
-        if ($existingKey -and [string]$currentEnv[$existingKey] -eq $wanted) { continue }
-        $targetKey = if ($existingKey) { $existingKey } else { $key }
-        Set-ServiceEnv $cli $targetKey $wanted
-    }
-}
-
-Write-Host "msys-shell: registered in $configPath"
-Write-Host "  plugin : $pluginPath"
+Write-Host "msys-shell: installed."
 Write-Host "  bash   : $bash"
 Write-Host "  MSYSTEM: $msystemValue"
-if (-not $NoServiceEnv) {
-    Write-Host '  service environment: BASH_ENV, MSYSTEM, CHERE_INVOKING, PROMPT_COMMAND updated'
+Write-Host "  shell  : $wrapperPath"
+Write-Host ("  wrapper: {0} (abi={1} build={2}, {3})" -f $plan.Mode, $plan.Abi, $plan.Build, $plan.Arch)
+if ($plan.Mode -like 'compiled-*') {
+    Write-Host ("  compiler: {0} ({1})" -f $plan.Compiler, $plan.CompilerVersion)
+    if ($plan.RebuildReason) { Write-Host ("  rebuild : {0}" -f $plan.RebuildReason) }
+}
+if ($configExistedBefore) {
+    Write-Host "  backup : $backupPath"
 }
 Write-Host ''
-Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop. Then run verify.ps1.'
+Write-Host 'Run "opencode-cli.exe reload" or restart OpenCode Desktop, then verify.ps1.'
 Write-Host 'Uninstall with: powershell -File .\install.ps1 -Uninstall'
+exit 0

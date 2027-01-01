@@ -10,7 +10,7 @@
 
 - OpenCode Desktop 2.6.1+（Psychoscript 插件运行时，`plugin.toml` + `init.js` + 服务端 `index.ts`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
-- 一个 HTTP 代理地址，默认是 `http://127.0.0.1:7897`。
+- 一个 HTTP 代理地址，默认是 `http://127.0.0.1:7890`。
 
 在仓库根目录执行：
 
@@ -43,7 +43,7 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 
 ## 改上游地址
 
-默认上游是 `http://127.0.0.1:7897`（常见于 Clash 等本地代理）。如果你的代理不在这个地址：
+默认上游是 `http://127.0.0.1:7890`（常见于 Clash 等本地代理）。如果你的代理不在这个地址：
 
 ```powershell
 .\desktop\shared\plugins\net-proxy\net-proxy.cmd upstream http://127.0.0.1:1080
@@ -58,7 +58,7 @@ powershell -File .\desktop\shared\plugins\net-proxy\install.ps1
 或在设置了 `XDG_CONFIG_HOME` 时保存在 `$XDG_CONFIG_HOME/opencode/net-proxy.json`：
 
 ```json
-{ "mode": "auto", "upstream": "http://127.0.0.1:7897" }
+{ "mode": "auto", "upstream": "http://127.0.0.1:7890" }
 ```
 
 `upstream` 会原样保存。如果 URL 带账号密码，它们也会在这个文件里；插件日志只打印协议、主机和端口，不打印账号密码。

@@ -1,5 +1,13 @@
 # Changelog
 
+## msys-shell — 2027-01-01
+
+- Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本把全局 `shell` 指向生成的包装器，不再注册服务端插件，不注入工具说明或额外上下文，也不修改后台服务环境。
+- 包装器设置 `MSYSTEM`、`CHERE_INVOKING` 和 POSIX `PATH`；正常命令结束后显式启动的后台任务继续运行；OpenCode 中止命令时由宿主终止整个 wrapper/bash 进程树。
+- 安装先检查再修改配置，只改 `shell` 并保留安装前备份和安装日志；卸载整文件恢复配置并清理生成文件。首次安装会刷新无主旧备份；从生成的 shell 内卸载遇到文件占用时保留恢复记录，之后可在普通终端重跑清理；安装失败时保留日志供手动撤销。
+- 从旧版升级时自动移除指向 `msys-shell` 的旧插件条目，并清理旧状态文件、旧服务环境变量和旧 wrapper 残留，避免升级后重复加载或残留配置。
+- wrapper 在本机编译：按 MSYS2 的 gcc/clang/cc 选择编译器，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，ABI/构建版本不兼容或显式要求重编时重新编译。修复带引号 PATH 条目、`\\?\` 长路径和大小写去重，构建版本升到 2，旧 wrapper 会自动更新。
+
 ## Desktop 2.7.0 — 2027-01-01（本机升级复核）
 
 - 2027-01-01 本机自动升级到 OpenCode Desktop / CLI **2.7.0**（Windows）；拉取内层仓库时 `origin/master` 与本地 `632944a` 一致，没有新的远端提交或 merge 冲突。

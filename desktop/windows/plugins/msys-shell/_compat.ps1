@@ -6,12 +6,11 @@
 #   powershell -File .\install.ps1
 #   pwsh        -File .\install.ps1
 #
-# 5.1 lacks `ConvertFrom-Json -AsHashtable` and `[Text.Encoding]::Latin1`, and
-# `Set-Content -Encoding utf8` writes a BOM there. Those differences live here
-# so the entry scripts stay readable and keep a single code path.
+# 5.1 lacks `ConvertFrom-Json -AsHashtable`, and `Set-Content -Encoding utf8`
+# writes a BOM there. Those differences live here so the entry scripts stay
+# readable and keep a single code path.
 
 $script:Utf8NoBom = New-Object Text.UTF8Encoding($false)
-$script:Latin1 = [Text.Encoding]::GetEncoding(28591)
 
 # Reads a file as UTF-8 regardless of the host's default ANSI code page.
 function Read-Utf8Text([string]$Path) {
@@ -59,11 +58,6 @@ function ConvertFrom-JsonHashtable([string]$Json) {
   $serializer.MaxJsonLength = [int]::MaxValue
 
   return (ConvertTo-OrderedHashtable $serializer.DeserializeObject($Json))
-}
-
-# Decodes bytes one-to-one (Latin-1), used to scan app.asar for ASCII markers.
-function Get-Latin1Text([byte[]]$Bytes, [int]$Offset, [int]$Count) {
-  return $script:Latin1.GetString($Bytes, $Offset, $Count)
 }
 
 if (-not ('MsysShellFileIdentity' -as [type])) {
@@ -176,16 +170,6 @@ function Get-FileIdentity([string]$Path, [string]$BaseDirectory = '') {
     return [pscustomobject]@{ Key = $key; FullPath = $finalPath }
   }
   catch { return $null }
-}
-
-# Case-insensitive lookup for environment maps from `opencode service get env`
-# (Windows environment variable names are case-insensitive).
-function Get-EnvMapKey([object]$Map, [string]$Name) {
-  if ($null -eq $Map -or -not ($Map -is [System.Collections.IDictionary])) { return $null }
-  foreach ($key in $Map.Keys) {
-    if ([string]$key -ieq $Name) { return [string]$key }
-  }
-  return $null
 }
 
 # Quotes one argument for the Windows command line (CommandLineToArgvW /

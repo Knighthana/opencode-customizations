@@ -3,6 +3,15 @@
 *.log
 tests/**/*.tmp.html
 
+# Locally compiled binaries (installers build wrappers on demand)
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.o
+*.obj
+
 # Editor / OS noise
 .vscode/
 .idea/

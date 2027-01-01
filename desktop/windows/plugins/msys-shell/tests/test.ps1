@@ -1,6 +1,7 @@
-# Installer / rollback tests for msys-shell.
-# Uses a temporary config directory and a fake bash.exe path, so it never
-# touches the real OpenCode config or background service.
+# Installer / rollback / wrapper behavior tests for msys-shell.
+# Uses temporary config directories and an offline discovery file, so it never
+# touches the real OpenCode config or background service. Wrapper behavior is
+# exercised against a real MSYS2 bash.
 #
 #   powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
 #   pwsh        -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
@@ -11,18 +12,51 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $pluginDir = Split-Path -Parent $PSScriptRoot
+$pluginPath = ((Resolve-Path -LiteralPath $pluginDir).Path -replace '\\', '/').TrimEnd('/')
 $install = Join-Path $pluginDir 'install.ps1'
 $compat = Join-Path $pluginDir '_compat.ps1'
 . $compat
 
+function Find-TestBash {
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if ($env:MSYS2_BASH_PATH) { $candidates.Add($env:MSYS2_BASH_PATH) }
+    if ($env:MSYS2_ROOT) { $candidates.Add((Join-Path $env:MSYS2_ROOT 'usr\bin\bash.exe')) }
+    $candidates.Add('C:\msys64\usr\bin\bash.exe')
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
+    }
+    throw 'MSYS2 bash.exe not found for behavior tests. Set MSYS2_BASH_PATH or install MSYS2.'
+}
+
+function ConvertTo-MsysPath([string]$WinPath) {
+    if ($WinPath -match '^([A-Za-z]):[\\/](.*)$') {
+        return '/' + $Matches[1].ToLowerInvariant() + '/' + ($Matches[2] -replace '\\', '/')
+    }
+    return ($WinPath -replace '\\', '/')
+}
+
+$realBash = Find-TestBash
+$realBashNorm = ($realBash -replace '\\', '/')
+$realRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $realBash))
+$realGcc = Join-Path $realRoot 'ucrt64\bin\gcc.exe'
+$csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
+    $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+}
+$compileParams = @{}
+if (Test-Path -LiteralPath $realGcc -PathType Leaf) {
+    $compileParams['Compiler'] = $realGcc
+}
+elseif (Test-Path -LiteralPath $csc -PathType Leaf) {
+    $compileParams['CscPath'] = $csc
+}
+else {
+    throw 'No local compiler (MSYS2 gcc or Windows .NET Framework csc.exe) found for behavior tests.'
+}
 $root = Join-Path ([IO.Path]::GetTempPath()) ("msys-shell-test-" + [Guid]::NewGuid().ToString('N'))
-$fakeRoot = Join-Path $root 'msys64'
-$fakeBash = Join-Path $fakeRoot 'usr\bin\bash.exe'
-$configDir = Join-Path $root 'config'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fakeBash), (Join-Path $fakeRoot 'ucrt64\bin'), $configDir | Out-Null
-[IO.File]::WriteAllText($fakeBash, '')
-$fakeBashNorm = ($fakeBash -replace '\\', '/')
-$pluginPath = ((Resolve-Path -LiteralPath $pluginDir).Path -replace '\\', '/').TrimEnd('/')
+New-Item -ItemType Directory -Force -Path $root | Out-Null
+$emptyDiscovery = Join-Path $root 'empty-discovery.json'
+Write-Utf8Text $emptyDiscovery '[]'
 
 $passed = 0
 $failed = 0
@@ -38,289 +72,432 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     }
 }
 
-function Read-Config {
-    return ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $configDir 'opencode.json'))
-}
-
 function Read-ConfigFrom([string]$Dir) {
     return ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $Dir 'opencode.json'))
 }
 
-function Get-Entry([object]$config) {
-    if (-not $config.Contains('plugins') -or $null -eq $config['plugins']) { return $null }
-    return @($config['plugins']) | Where-Object {
-        $value = if ($_ -is [string]) { $_ } elseif ($_ -is [System.Collections.IDictionary] -and $_.Contains('package')) { [string]$_[ 'package'] } else { $null }
-        $value -and ((($value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant() -eq ($pluginPath.ToLowerInvariant()))
-    } | Select-Object -First 1
+function Write-ConfigTo([string]$Dir, [object]$Config) {
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    Write-Utf8Text (Join-Path $Dir 'opencode.json') ($Config | ConvertTo-Json -Depth 100)
+}
+
+function Get-Log([string]$Dir) {
+    $path = Join-Path $Dir 'msys-shell.install-log.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return ConvertFrom-JsonHashtable (Read-Utf8Text $path)
+}
+
+function Test-ConfigHasLegacyPlugin([object]$Config) {
+    if ($null -eq $Config -or -not $Config.Contains('plugins') -or $null -eq $Config['plugins']) { return $false }
+    foreach ($entry in @($Config['plugins'])) {
+        $package = if ($entry -is [string]) { $entry } elseif ($entry -is [System.Collections.IDictionary] -and $entry.Contains('package')) { [string]$entry['package'] } else { $null }
+        if (-not $package) { continue }
+        $norm = (($package -replace '\\', '/').TrimEnd('/')).ToLowerInvariant()
+        if ($norm -eq $pluginPath.ToLowerInvariant() -or $norm -match '(^|/)msys-shell$') { return $true }
+    }
+    return $false
+}
+
+function Invoke-Child([string]$File, [string[]]$Arguments, [hashtable]$EnvVars = @{}, [string]$InputText = $null, [string]$WorkingDirectory = '') {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $File
+    $psi.Arguments = (Join-WindowsArguments $Arguments)
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
+    $psi.EnvironmentVariables.Clear()
+    $psi.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
+    $psi.EnvironmentVariables['USERPROFILE'] = $env:USERPROFILE
+    $psi.EnvironmentVariables['PATH'] = (Join-Path $env:SystemRoot 'System32')
+    foreach ($key in @($EnvVars.Keys)) {
+        $psi.EnvironmentVariables[[string]$key] = [string]$EnvVars[$key]
+    }
+    if ($null -ne $InputText) {
+        $psi.RedirectStandardInput = $true
+    }
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $psi
+    [void]$process.Start()
+    if ($null -ne $InputText) {
+        $process.StandardInput.Write($InputText)
+        $process.StandardInput.Close()
+    }
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    return [pscustomobject]@{
+        Code = $process.ExitCode
+        Out = $stdout.Trim()
+        Err = $stderr.Trim()
+    }
+}
+
+function Test-PathParsing([string]$Wrapper, [string]$Label) {
+    $rawPath = '"C:\Windows\System32";"C:\Program Files\Common Files";C:\Windows;"c:\windows";\\?\C:\Windows\System32'
+    $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$PATH"; command -v cmd.exe') @{ PATH = $rawPath }
+    $lines = @($probe.Out -split "`r?`n")
+    $pathLine = if ($lines.Count -gt 0) { $lines[0] } else { '' }
+    $cmdLine = if ($lines.Count -gt 1) { $lines[1] } else { '' }
+    $expected = '/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:/c/Windows/System32:/c/Program Files/Common Files:/c/Windows'
+    Check "${Label}: quoted/extended/duplicate PATH entries are normalized" ($probe.Code -eq 0 -and $pathLine -ieq $expected) $pathLine
+    Check "${Label}: quoted PATH still resolves cmd.exe" ($cmdLine -match '(?i)/c/Windows/System32/cmd\.exe$') $cmdLine
+}
+
+function Test-WrapperBehavior([string]$Wrapper, [string]$Label) {
+    $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$MSYSTEM"; printf "%s\n" "${CHERE_INVOKING:-unset}"; printf "%s\n" "${BASH_ENV:-unset}"; printf "%s\n" "${PROMPT_COMMAND:-unset}"; printf "%s\n" "$PATH"; command -v ls; command -v cmd.exe')
+    $lines = @($probe.Out -split "`r?`n")
+    $envLines = $lines[0..3]
+    $pathLine = if ($lines.Count -gt 4) { $lines[4] } else { '' }
+    $lsLine = if ($lines.Count -gt 5) { $lines[5] } else { '' }
+    $cmdLine = if ($lines.Count -gt 6) { $lines[6] } else { '' }
+    Check "${Label}: wrapper exits and sets MSYSTEM" ($probe.Code -eq 0 -and $envLines[0] -ceq 'UCRT64') ("$($envLines -join ' | ') / $($probe.Err)")
+    Check "${Label}: wrapper sets CHERE_INVOKING and leaves BASH_ENV/PROMPT_COMMAND unset" ($envLines[1] -ceq '1' -and $envLines[2] -ceq 'unset' -and $envLines[3] -ceq 'unset') ($envLines -join ' | ')
+    Check "${Label}: wrapper builds POSIX toolchain PATH" ($pathLine.StartsWith('/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:')) $pathLine
+    Check "${Label}: wrapper finds ls and converted cmd.exe" ($lsLine -match '(^|/)ls(\.exe)?$' -and $cmdLine -match 'cmd\.exe$') ("$lsLine / $cmdLine")
+
+    $argProbe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$1"; exit 7', '--', 'a b"c')
+    Check "${Label}: wrapper preserves quoted arguments and exit code" ($argProbe.Out -ceq 'a b"c' -and $argProbe.Code -eq 7) ("$($argProbe.Out) / $($argProbe.Code)")
+
+    $streams = Invoke-Child $Wrapper @('-c', 'printf out; printf err >&2')
+    Check "${Label}: wrapper separates stdout and stderr" ($streams.Out -ceq 'out' -and $streams.Err -ceq 'err') ("$($streams.Out) / $($streams.Err)")
+
+    $stdinProbe = Invoke-Child $Wrapper @() @{} "printf '%s\n' stdin-ok; exit 3`n"
+    Check "${Label}: wrapper with no args reads stdin" ($stdinProbe.Code -eq 3 -and $stdinProbe.Out -ceq 'stdin-ok') ("$($stdinProbe.Code) / $($stdinProbe.Out) / $($stdinProbe.Err)")
+
+    $cwd = Join-Path $root ("cwd-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $cwd | Out-Null
+    try {
+        [IO.File]::WriteAllText((Join-Path $cwd 'probe.txt'), 'cwd-ok', $script:Utf8NoBom)
+        $cwdProbe = Invoke-Child $Wrapper @('-c', 'cat probe.txt') @{} $null $cwd
+        Check "${Label}: wrapper preserves working directory" ($cwdProbe.Code -eq 0 -and $cwdProbe.Out -ceq 'cwd-ok') $cwdProbe.Out
+    }
+    finally {
+        Remove-Item -LiteralPath $cwd -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # Background jobs started by an agent command must survive wrapper exit.
+    $bgWin = Join-Path ([IO.Path]::GetTempPath()) ("msys-bash-bg-" + [Guid]::NewGuid().ToString('N') + '.txt')
+    $bgPosix = ConvertTo-MsysPath $bgWin
+    try {
+        $bg = Invoke-Child $Wrapper @('-c', '(sleep 1; printf done > "$MSYS_BASH_BG_PROBE") & echo started') @{ MSYS_BASH_BG_PROBE = $bgPosix }
+        Start-Sleep -Milliseconds 1800
+        $bgDone = (Test-Path -LiteralPath $bgWin -PathType Leaf) -and ((Read-Utf8Text $bgWin).Trim() -eq 'done')
+        Check "${Label}: wrapper leaves background processes running" ($bg.Code -eq 0 -and $bg.Out -ceq 'started' -and $bgDone) ("code=$($bg.Code) out=$($bg.Out) file=$bgDone")
+    }
+    finally {
+        Remove-Item -LiteralPath $bgWin -Force -ErrorAction SilentlyContinue
+    }
+
+    # OpenCode aborts shell calls with `taskkill /pid <wrapper> /T /F` (Bun's
+    # Windows kill branch). Simulate that exact call and verify the whole tree
+    # (wrapper -> bash -> background command) is gone.
+    $abortWin = Join-Path ([IO.Path]::GetTempPath()) ("msys-bash-abort-" + [Guid]::NewGuid().ToString('N') + '.txt')
+    $abortPosix = ConvertTo-MsysPath $abortWin
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $Wrapper
+        $psi.Arguments = (Join-WindowsArguments @('-c', 'sleep 2; printf late > "$MSYS_BASH_ABORT_PROBE"'))
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.EnvironmentVariables.Clear()
+        $psi.EnvironmentVariables['SystemRoot'] = $env:SystemRoot
+        $psi.EnvironmentVariables['USERPROFILE'] = $env:USERPROFILE
+        $psi.EnvironmentVariables['PATH'] = (Join-Path $env:SystemRoot 'System32')
+        $psi.EnvironmentVariables['MSYS_BASH_ABORT_PROBE'] = $abortPosix
+        $proc = New-Object System.Diagnostics.Process
+        $proc.StartInfo = $psi
+        [void]$proc.Start()
+        Start-Sleep -Milliseconds 500
+        & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $proc.Id /T /F 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 2600
+        Check "${Label}: host tree-kill removes wrapper, bash and background tree" (-not (Test-Path -LiteralPath $abortWin -PathType Leaf)) $abortWin
+    }
+    finally {
+        Remove-Item -LiteralPath $abortWin -Force -ErrorAction SilentlyContinue
+    }
 }
 
 try {
-    # 1. Install over an existing config: keep unrelated keys/plugins, snapshot shell.
+    # 1. Install over existing config: whole-file backup, shell-only change, log.
+    $configDir = Join-Path $root 'config-main'
     $initial = [ordered]@{
         '$schema' = 'https://opencode.ai/config.json'
         plugins   = @('C:/keep/other-plugin')
         shell     = 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
         model     = 'test/model'
     }
-    Write-Utf8Text (Join-Path $configDir 'opencode.json') ($initial | ConvertTo-Json -Depth 20)
+    Write-ConfigTo $configDir $initial
+    $originalBytes = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json'))
+    & $install -ConfigDir $configDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
 
-    & $install -ConfigDir $configDir -BashPath $fakeBash -NoServiceEnv | Out-Null
+    $config = Read-ConfigFrom $configDir
+    $log = Get-Log $configDir
+    $wrapper = [string]$config['shell']
+    $backupBytes = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json.msys-shell.bak'))
+    Check 'install keeps schema/model/plugins' ($config['$schema'] -eq 'https://opencode.ai/config.json' -and $config['model'] -eq 'test/model' -and (@($config['plugins']) -contains 'C:/keep/other-plugin'))
+    Check 'install does not register a plugin entry' (@($config['plugins']).Count -eq 1)
+    Check 'install sets shell to wrapper' ($wrapper -match 'msys-bash-a\d+-b\d+-[0-9a-f]{12}\.exe$' -and (Test-Path -LiteralPath $wrapper -PathType Leaf))
+    Check 'install writes per-wrapper conf' (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($wrapper, '.conf')) -PathType Leaf)
+    Check 'backup is byte-identical to original config' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String($backupBytes))
+    Check 'install log records backup/files/previous shell' ($log['version'] -eq 3 -and $log['configExisted'] -eq $true -and $log['backup'] -and @($log['changedKeys']) -contains 'shell' -and $log['previousShell']['present'] -eq $true -and $log['previousShell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe' -and @($log['files']).Count -ge 2)
+    Check 'install compiles wrapper locally' ($log['wrapperMode'] -match '^compiled-(msys2|dotnet)$' -and $log['wrapperSource'] -in @('msys-bash.c', 'msys-bash.cs') -and [int]$log['wrapperAbi'] -ge 1 -and [int]$log['wrapperBuild'] -ge 1 -and [bool]$log['wrapperCompiler'] -and [bool]$log['wrapperCompilerVersion'])
+    Check 'installed wrapper hash matches log' ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash.ToLowerInvariant() -eq [string]$log['wrapperSha256'])
+    Test-WrapperBehavior $wrapper 'main install'
+    Test-PathParsing $wrapper 'installed wrapper'
 
-    $config = Read-Config
-    $entry = Get-Entry $config
-    Check 'install keeps schema/model' ($config['$schema'] -eq 'https://opencode.ai/config.json' -and $config['model'] -eq 'test/model')
-    Check 'install keeps unrelated plugin' (@($config['plugins']) -contains 'C:/keep/other-plugin')
-    Check 'install registers object entry' ($entry -is [System.Collections.IDictionary] -and $entry['options']['bash'] -eq $fakeBashNorm -and $entry['options']['msystem'] -eq 'UCRT64' -and $entry['options']['envScript'] -eq ($pluginPath + '/bash-env.sh'))
-    Check 'install sets shell to bash' ($config['shell'] -eq $fakeBashNorm)
-    Check 'install creates state backup' (Test-Path -LiteralPath (Join-Path $configDir 'msys-shell.state.json')) ''
-    Check 'install creates config backup' (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json.msys-shell.bak')) ''
+    # 2. Reinstall keeps the original backup and previous-shell record; the
+    #    up-to-date installed wrapper (same ABI/build) is reused without rebuilding.
+    & $install -ConfigDir $configDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null
+    $logAgain = Get-Log $configDir
+    $backupAgain = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json.msys-shell.bak'))
+    Check 'reinstall does not overwrite original backup' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String($backupAgain))
+    Check 'reinstall keeps previous shell record' ($logAgain['previousShell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
+    Check 'reinstall reuses compatible wrapper' ($logAgain['wrapperMode'] -eq 'reused' -and [string](Read-ConfigFrom $configDir)['shell'] -eq $wrapper)
+    Check 'reinstall keeps one wrapper exe/conf pair' (@(Get-ChildItem -LiteralPath (Join-Path $configDir 'msys-shell') -Filter 'msys-bash-*.exe').Count -eq 1 -and @(Get-ChildItem -LiteralPath (Join-Path $configDir 'msys-shell') -Filter 'msys-bash-*.conf').Count -eq 1)
 
-    $state = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $configDir 'msys-shell.state.json'))
-    Check 'state records previous shell' ($state['previous']['shell']['present'] -eq $true -and $state['previous']['shell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
-    Check 'state records absent service env' ($state['previous']['serviceEnv']['MSYSTEM']['present'] -eq $false -and $state['previous']['serviceEnv']['BASH_ENV']['present'] -eq $false -and $state['previous']['serviceEnv']['CHERE_INVOKING']['present'] -eq $false -and $state['previous']['serviceEnv']['PROMPT_COMMAND']['present'] -eq $false)
+    # 3. Uninstall restores the original config byte-for-byte and removes files.
+    & $install -ConfigDir $configDir -Uninstall | Out-Null
+    $restoredBytes = [IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json'))
+    Check 'uninstall restores original config byte-for-byte' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String($restoredBytes))
+    Check 'uninstall removes backup/log/wrapper dir' (-not (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $configDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $configDir 'msys-shell')))
+    & $install -ConfigDir $configDir -Uninstall | Out-Null
+    Check 'second uninstall is a no-op' ([Convert]::ToBase64String($originalBytes) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $configDir 'opencode.json'))))
 
-    # 2. Reinstall is idempotent and preserves original snapshot and first backup.
-    $backupBefore = Read-Utf8Text (Join-Path $configDir 'opencode.json.msys-shell.bak')
-    & $install -ConfigDir $configDir -BashPath $fakeBash -NoServiceEnv | Out-Null
-    $backupAfter = Read-Utf8Text (Join-Path $configDir 'opencode.json.msys-shell.bak')
-    Check 'reinstall preserves first config backup' ($backupBefore -eq $backupAfter)
-    $again = Read-Config
-    $entries = @($again['plugins'] | Where-Object {
-        $value = if ($_ -is [string]) { $_ } elseif ($_ -is [System.Collections.IDictionary] -and $_.Contains('package')) { [string]$_[ 'package'] } else { $null }
-        $value -and ((($value -replace '\\', '/').TrimEnd('/')).ToLowerInvariant() -eq $pluginPath.ToLowerInvariant())
-    })
-    Check 'reinstall has no duplicate entry' ($entries.Count -eq 1)
-    $stateAgain = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $configDir 'msys-shell.state.json'))
-    Check 'reinstall preserves previous shell' ($stateAgain['previous']['shell']['value'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
+    # 3b. A leftover unowned .bak is never trusted: first install refreshes it
+    #     from the current opencode.json.
+    $staleDir = Join-Path $root 'config-stale-backup'
+    New-Item -ItemType Directory -Force -Path $staleDir | Out-Null
+    $staleConfig = '{"$schema":"https://opencode.ai/config.json","model":"current"}'
+    Write-Utf8Text (Join-Path $staleDir 'opencode.json') $staleConfig
+    Write-Utf8Text (Join-Path $staleDir 'opencode.json.msys-shell.bak') '{"stale":true}'
+    & $install -ConfigDir $staleDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $freshBackup = Read-Utf8Text (Join-Path $staleDir 'opencode.json.msys-shell.bak')
+    Check 'first install overwrites stale unowned backup' ($freshBackup -ceq $staleConfig)
+    & $install -ConfigDir $staleDir -Uninstall | Out-Null
+    Check 'uninstall after stale-backup refresh restores current config' ((Read-Utf8Text (Join-Path $staleDir 'opencode.json')) -ceq $staleConfig)
 
-    # 3. Uninstall restores shell and unrelated entries, removes state/backup.
-    & $install -ConfigDir $configDir -Uninstall -NoServiceEnv | Out-Null
-    $rolled = Read-Config
-    Check 'uninstall restores previous shell' ($rolled['shell'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
-    Check 'uninstall removes plugin entry' ($null -eq (Get-Entry $rolled))
-    Check 'uninstall keeps unrelated plugin/model' ((@($rolled['plugins']) -contains 'C:/keep/other-plugin') -and $rolled['model'] -eq 'test/model')
-    Check 'uninstall removes state file' (-not (Test-Path -LiteralPath (Join-Path $configDir 'msys-shell.state.json')))
-    Check 'uninstall removes config backup' (-not (Test-Path -LiteralPath (Join-Path $configDir 'opencode.json.msys-shell.bak')))
+    # 3c. Uninstall from inside the running wrapper: config is restored, but a
+    #     locked wrapper directory keeps the backup/log for a retry.
+    $retryDir = Join-Path $root 'config-uninstall-retry'
+    New-Item -ItemType Directory -Force -Path $retryDir | Out-Null
+    $retryConfig = '{"$schema":"https://opencode.ai/config.json","model":"retry"}'
+    Write-Utf8Text (Join-Path $retryDir 'opencode.json') $retryConfig
+    & $install -ConfigDir $retryDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $retryWrapper = [string](Read-ConfigFrom $retryDir)['shell']
+    $lock = [IO.File]::Open($retryWrapper, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+    try {
+        & $install -ConfigDir $retryDir -Uninstall | Out-Null
+    }
+    finally {
+        $lock.Dispose()
+    }
+    Check 'uninstall with locked wrapper restores config' ((Read-Utf8Text (Join-Path $retryDir 'opencode.json')) -ceq $retryConfig)
+    Check 'uninstall with locked wrapper keeps backup/log for retry' ((Test-Path -LiteralPath (Join-Path $retryDir 'opencode.json.msys-shell.bak')) -and (Test-Path -LiteralPath (Join-Path $retryDir 'msys-shell.install-log.json')) -and (Test-Path -LiteralPath (Join-Path $retryDir 'msys-shell')))
+    & $install -ConfigDir $retryDir -Uninstall | Out-Null
+    Check 'retry uninstall finishes cleanup' (-not (Test-Path -LiteralPath (Join-Path $retryDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $retryDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $retryDir 'msys-shell')) -and (Read-Utf8Text (Join-Path $retryDir 'opencode.json')) -ceq $retryConfig)
 
-    # 4. Second uninstall is a no-op.
-    & $install -ConfigDir $configDir -Uninstall -NoServiceEnv | Out-Null
-    Check 'second uninstall is safe' ((Read-Config)['shell'] -eq 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe')
+    # 3d. Reinstall refuses to proceed when the backup recorded by the log is missing.
+    $noBackupReinstallDir = Join-Path $root 'config-reinstall-no-backup'
+    New-Item -ItemType Directory -Force -Path $noBackupReinstallDir | Out-Null
+    Write-Utf8Text (Join-Path $noBackupReinstallDir 'opencode.json') $retryConfig
+    & $install -ConfigDir $noBackupReinstallDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $beforeNoBackup = Read-Utf8Text (Join-Path $noBackupReinstallDir 'opencode.json')
+    Remove-Item -LiteralPath (Join-Path $noBackupReinstallDir 'opencode.json.msys-shell.bak') -Force
+    $noBackupError = $null
+    try { & $install -ConfigDir $noBackupReinstallDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null } catch { $noBackupError = $_ }
+    Check 'reinstall fails before changes when logged backup is missing' ($null -ne $noBackupError -and (Read-Utf8Text (Join-Path $noBackupReinstallDir 'opencode.json')) -ceq $beforeNoBackup)
 
-    # 5. Fresh config with no previous shell: uninstall removes the property.
-    Remove-Item -LiteralPath (Join-Path $configDir 'opencode.json') -Force
-    & $install -ConfigDir $configDir -BashPath $fakeBash -NoServiceEnv | Out-Null
-    $fresh = Read-Config
-    Check 'fresh install creates shell' ($fresh['shell'] -eq $fakeBashNorm)
-    & $install -ConfigDir $configDir -Uninstall -NoServiceEnv | Out-Null
-    $freshRolled = Read-Config
-    Check 'fresh uninstall removes shell property' (-not $freshRolled.Contains('shell'))
-    Check 'fresh uninstall leaves schema' ($freshRolled['$schema'] -eq 'https://opencode.ai/config.json')
+    # 4. Fresh config (did not exist): uninstall removes it.
+    $freshDir = Join-Path $root 'config-fresh'
+    & $install -ConfigDir $freshDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $freshLog = Get-Log $freshDir
+    Check 'fresh install creates config with shell' ((Read-ConfigFrom $freshDir)['shell'] -match 'msys-bash-a\d+-b\d+-[0-9a-f]{12}\.exe$')
+    Check 'fresh install log says config did not exist' ($freshLog['configExisted'] -eq $false -and $null -eq $freshLog['backup'])
+    & $install -ConfigDir $freshDir -Uninstall | Out-Null
+    Check 'fresh uninstall removes created config' (-not (Test-Path -LiteralPath (Join-Path $freshDir 'opencode.json')))
 
-    # 6. Ordered explicit candidate list: skip invalid entries, pick first valid.
-    $fakeRoot2 = Join-Path $root 'second64'
-    $fakeBash2 = Join-Path $fakeRoot2 'usr\bin\bash.exe'
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fakeBash2), (Join-Path $fakeRoot2 'ucrt64\bin') | Out-Null
-    [IO.File]::WriteAllText($fakeBash2, '')
-    $fakeBash2Norm = ($fakeBash2 -replace '\\', '/')
+    # 5. Uninstall checks backup first and changes nothing if it is missing.
+    $missingBackupDir = Join-Path $root 'config-missing-backup'
+    Write-ConfigTo $missingBackupDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; shell = 'C:/orig.exe' })
+    & $install -ConfigDir $missingBackupDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $installedConfig = Read-Utf8Text (Join-Path $missingBackupDir 'opencode.json')
+    Remove-Item -LiteralPath (Join-Path $missingBackupDir 'opencode.json.msys-shell.bak') -Force
+    $uninstallError = $null
+    try { & $install -ConfigDir $missingBackupDir -Uninstall | Out-Null } catch { $uninstallError = $_ }
+    Check 'uninstall fails before changes when backup is missing' ($null -ne $uninstallError -and (Read-Utf8Text (Join-Path $missingBackupDir 'opencode.json')) -ceq $installedConfig)
+
+    # 6. Preflight failures leave config and directories untouched.
+    $badDir = Join-Path $root 'config-bad'
+    $sentinel = '{"$schema":"https://opencode.ai/config.json","model":"keep"}'
+    New-Item -ItemType Directory -Force -Path $badDir | Out-Null
+    Write-Utf8Text (Join-Path $badDir 'opencode.json') $sentinel
     $missing = Join-Path $root 'missing\usr\bin\bash.exe'
-    $listConfigDir = Join-Path $root 'config-list'
-    & $install -ConfigDir $listConfigDir -BashPath @($missing, $fakeBash2) -NoServiceEnv | Out-Null
-    $listConfig = Read-ConfigFrom $listConfigDir
-    $listEntry = Get-Entry $listConfig
-    Check 'ordered bash list skips invalid first item' ($listConfig['shell'] -eq $fakeBash2Norm)
-    Check 'ordered bash list stores selected plugin option' ($listEntry['options']['bash'] -eq $fakeBash2Norm)
-
-    # 7. An explicitly supplied list with no usable entry fails without fallback or writes.
-    $badConfigDir = Join-Path $root 'config-bad'
-    New-Item -ItemType Directory -Force -Path $badConfigDir | Out-Null
-    $sentinel = '{"$schema":"https://opencode.ai/config.json","plugins":[],"model":"keep"}'
-    Write-Utf8Text (Join-Path $badConfigDir 'opencode.json') $sentinel
     $previousMsysRoot = $env:MSYS2_ROOT
     $caught = $null
     try {
-        $env:MSYS2_ROOT = $fakeRoot
-        & $install -ConfigDir $badConfigDir -BashPath @($missing, (Join-Path $root 'also-missing\usr\bin\bash.exe')) -NoServiceEnv | Out-Null
+        $env:MSYS2_ROOT = Join-Path $root 'msys64'
+        & $install -ConfigDir $badDir -BashPath @($missing, (Join-Path $root 'also-missing\usr\bin\bash.exe')) -ShellDiscoveryFile $emptyDiscovery | Out-Null
     }
-    catch {
-        $caught = $_
-    }
-    finally {
-        $env:MSYS2_ROOT = $previousMsysRoot
-    }
-    $badConfigText = Read-Utf8Text (Join-Path $badConfigDir 'opencode.json')
-    Check 'explicit invalid list fails instead of falling back' ($null -ne $caught -and ([string]$caught.Exception.Message) -match 'No usable MSYS2 bash')
-    Check 'explicit invalid list leaves config unchanged' ($badConfigText -eq $sentinel -and -not (Test-Path -LiteralPath (Join-Path $badConfigDir 'msys-shell.state.json')))
+    catch { $caught = $_ }
+    finally { $env:MSYS2_ROOT = $previousMsysRoot }
+    Check 'explicit invalid list fails during preflight' ($null -ne $caught -and ([string]$caught.Exception.Message) -match 'No usable MSYS2 bash')
+    Check 'preflight failure leaves config/backup/log/wrapper untouched' ((Read-Utf8Text (Join-Path $badDir 'opencode.json')) -ceq $sentinel -and -not (Test-Path -LiteralPath (Join-Path $badDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $badDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $badDir 'msys-shell')))
 
-    # 8. Real file identity: a junction path and its target are the same file.
-    $junction = Join-Path $root 'alias64'
-    cmd.exe /c mklink /J "$junction" "$fakeRoot" | Out-Null
-    $idReal = Get-FileIdentity $fakeBash
-    $idAlias = Get-FileIdentity (Join-Path $junction 'usr\bin\bash.exe')
+    $jsoncDir = Join-Path $root 'config-jsonc'
+    New-Item -ItemType Directory -Force -Path $jsoncDir | Out-Null
+    Write-Utf8Text (Join-Path $jsoncDir 'opencode.jsonc') '{}'
+    $jsoncError = $null
+    try { & $install -ConfigDir $jsoncDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null } catch { $jsoncError = $_ }
+    Check 'jsonc is rejected during preflight' ($null -ne $jsoncError -and -not (Test-Path -LiteralPath (Join-Path $jsoncDir 'opencode.json')) -and -not (Test-Path -LiteralPath (Join-Path $jsoncDir 'msys-shell')))
+
+    # 7. Ordered explicit candidates, file identity, API discovery de-dup.
+    $listDir = Join-Path $root 'config-list'
+    & $install -ConfigDir $listDir -BashPath @($missing, $realBash) -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    Check 'ordered bash list skips invalid first item' ((Get-Log $listDir)['bash'] -eq $realBashNorm)
+
+    $idRoot1 = Join-Path $root 'id-one'
+    $idRoot2 = Join-Path $root 'id-two'
+    New-Item -ItemType Directory -Force -Path $idRoot1, $idRoot2 | Out-Null
+    [IO.File]::WriteAllText((Join-Path $idRoot1 'bash.exe'), '')
+    [IO.File]::WriteAllText((Join-Path $idRoot2 'bash.exe'), '')
+    $idAliasDir = Join-Path $root 'id-alias'
+    cmd.exe /c mklink /J "$idAliasDir" "$idRoot1" | Out-Null
+    $idReal = Get-FileIdentity (Join-Path $idRoot1 'bash.exe')
+    $idAlias = Get-FileIdentity (Join-Path $idAliasDir 'bash.exe')
     Check 'file identity resolves junction to same executable' ($null -ne $idReal -and $null -ne $idAlias -and $idReal.Key -eq $idAlias.Key)
 
-    # 9. A Desktop discovery entry for the same file keeps its raw path spelling.
-    $apiConfigDir = Join-Path $root 'config-api'
+    $apiDir = Join-Path $root 'config-api'
     $apiFile = Join-Path $root 'shell-discovery.json'
-    $apiJson = @([ordered]@{ path = $fakeBash; name = 'msys-bash'; acceptable = $true }) | ConvertTo-Json -Depth 10
-    Write-Utf8Text $apiFile $apiJson
-    & $install -ConfigDir $apiConfigDir -BashPath $fakeBash -ShellDiscoveryFile $apiFile -NoServiceEnv | Out-Null
-    $apiConfig = Read-ConfigFrom $apiConfigDir
-    $apiEntry = Get-Entry $apiConfig
-    $apiState = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $apiConfigDir 'msys-shell.state.json'))
-    Check 'API duplicate reuses discovery raw path for shell' ($apiConfig['shell'] -eq $fakeBash)
-    Check 'API duplicate reuses discovery raw path everywhere' ($apiEntry['options']['bash'] -eq $fakeBash -and $apiState['bash'] -eq $fakeBash)
+    Write-Utf8Text $apiFile (@([ordered]@{ path = $realBash; name = 'msys-bash'; acceptable = $true }) | ConvertTo-Json -Depth 10)
+    & $install -ConfigDir $apiDir -BashPath $realBashNorm -ShellDiscoveryFile $apiFile @compileParams | Out-Null
+    Check 'API duplicate reuses discovery raw path' ((Get-Log $apiDir)['bash'] -eq $realBash)
 
-    # 10. A discovery entry using a junction alias also matches by file identity.
     $apiAliasDir = Join-Path $root 'config-api-alias'
-    $aliasBash = Join-Path $junction 'usr\bin\bash.exe'
+    $upperBash = $realBashNorm.ToUpperInvariant()
     $apiAliasFile = Join-Path $root 'shell-discovery-alias.json'
-    $apiAliasJson = @([ordered]@{ path = $aliasBash; name = 'msys-alias'; acceptable = $true }) | ConvertTo-Json -Depth 10
-    Write-Utf8Text $apiAliasFile $apiAliasJson
-    & $install -ConfigDir $apiAliasDir -BashPath $fakeBash -ShellDiscoveryFile $apiAliasFile -NoServiceEnv | Out-Null
-    Check 'API alias duplicate reuses discovery raw path' ((Read-ConfigFrom $apiAliasDir)['shell'] -eq $aliasBash)
+    Write-Utf8Text $apiAliasFile (@([ordered]@{ path = $upperBash; name = 'msys-alias'; acceptable = $true }) | ConvertTo-Json -Depth 10)
+    & $install -ConfigDir $apiAliasDir -BashPath $realBash -ShellDiscoveryFile $apiAliasFile @compileParams | Out-Null
+    Check 'API alias duplicate reuses discovery raw path' ((Get-Log $apiAliasDir)['bash'] -eq $upperBash)
 
-    # 11. Relative discovery paths have no known base and must not be guessed as duplicates.
     $apiRelDir = Join-Path $root 'config-api-relative'
     $apiRelFile = Join-Path $root 'shell-discovery-relative.json'
-    $apiRelJson = @([ordered]@{ path = '.\msys64\usr\bin\bash.exe'; name = 'msys-relative'; acceptable = $true }) | ConvertTo-Json -Depth 10
-    Write-Utf8Text $apiRelFile $apiRelJson
+    Write-Utf8Text $apiRelFile (@([ordered]@{ path = '.\msys64\usr\bin\bash.exe'; name = 'msys-relative'; acceptable = $true }) | ConvertTo-Json -Depth 10)
     Push-Location $root
+    try { & $install -ConfigDir $apiRelDir -BashPath $realBashNorm -ShellDiscoveryFile $apiRelFile @compileParams | Out-Null }
+    finally { Pop-Location }
+    Check 'relative API path is not misjudged as duplicate' ((Get-Log $apiRelDir)['bash'] -eq $realBashNorm)
+
+    # 7b. Explicit rebuild uses an MSYS2 compiler and records it.
+    if (Test-Path -LiteralPath $realGcc -PathType Leaf) {
+        $rebuildDir = Join-Path $root 'config-rebuild'
+        Write-ConfigTo $rebuildDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; model = 'rebuild' })
+        & $install -ConfigDir $rebuildDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -Compiler $realGcc | Out-Null
+        $rebuildLog = Get-Log $rebuildDir
+        $rebuildShell = [string](Read-ConfigFrom $rebuildDir)['shell']
+        Check 'explicit rebuild uses MSYS2 compiler' ($rebuildLog['wrapperMode'] -eq 'compiled-msys2' -and $rebuildLog['wrapperSource'] -eq 'msys-bash.c' -and $rebuildLog['wrapperCompiler'] -match 'gcc' -and $rebuildLog['wrapperArch'] -eq 'x64' -and (Test-Path -LiteralPath $rebuildShell -PathType Leaf))
+        Check 'compiled artifact hash matches log' ((Get-FileHash -LiteralPath $rebuildShell -Algorithm SHA256).Hash.ToLowerInvariant() -eq [string]$rebuildLog['wrapperSha256'])
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pluginDir 'verify.ps1') -ConfigDir $rebuildDir | Out-Null
+        Check 'verify passes on compiled native wrapper' ($LASTEXITCODE -eq 0)
+        & $install -ConfigDir $rebuildDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -Compiler $realGcc | Out-Null
+        $compilerOnlyLog = Get-Log $rebuildDir
+        Check '-Compiler alone implies rebuild instead of reuse' ($compilerOnlyLog['wrapperMode'] -eq 'compiled-msys2' -and [string]$compilerOnlyLog['wrapperRebuildReason'] -match 'Compiler')
+    }
+
+    # 7c. Explicit .NET fallback compiles AnyCPU IL and records the compiler.
+    if (Test-Path -LiteralPath $csc -PathType Leaf) {
+        $dotnetDir = Join-Path $root 'config-dotnet'
+        Write-ConfigTo $dotnetDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; model = 'dotnet' })
+        & $install -ConfigDir $dotnetDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -Compiler 'csc' | Out-Null
+        $dotnetLog = Get-Log $dotnetDir
+        $dotnetShell = [string](Read-ConfigFrom $dotnetDir)['shell']
+        Check 'csc fallback compiles AnyCPU wrapper' ($dotnetLog['wrapperMode'] -eq 'compiled-dotnet' -and $dotnetLog['wrapperArch'] -eq 'anycpu' -and $dotnetLog['wrapperSource'] -eq 'msys-bash.cs' -and $dotnetLog['wrapperCompiler'] -match 'csc' -and (Test-Path -LiteralPath $dotnetShell -PathType Leaf))
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pluginDir 'verify.ps1') -ConfigDir $dotnetDir | Out-Null
+        Check 'verify passes on csc AnyCPU wrapper' ($LASTEXITCODE -eq 0)
+        Test-PathParsing $dotnetShell 'dotnet AnyCPU wrapper'
+        & $install -ConfigDir $dotnetDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -CscPath $csc | Out-Null
+        $cscOnlyLog = Get-Log $dotnetDir
+        Check '-CscPath alone implies rebuild instead of reuse' ($cscOnlyLog['wrapperMode'] -eq 'compiled-dotnet' -and [string]$cscOnlyLog['wrapperRebuildReason'] -match 'CscPath')
+    }
+
+    # 7d. Noninteractive no-compiler failure and probe failure leave config untouched.
+    $noCompRoot = Join-Path $root 'nocomp-msys64'
+    $noCompBash = Join-Path $noCompRoot 'usr\bin\bash.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $noCompBash) | Out-Null
+    [IO.File]::WriteAllText($noCompBash, '')
+    $noCompDir = Join-Path $root 'config-no-compiler'
+    $noCompConfig = '{"$schema":"https://opencode.ai/config.json","model":"keep"}'
+    New-Item -ItemType Directory -Force -Path $noCompDir | Out-Null
+    Write-Utf8Text (Join-Path $noCompDir 'opencode.json') $noCompConfig
+    $noCompErr = $null
     try {
-        & $install -ConfigDir $apiRelDir -BashPath $fakeBash -ShellDiscoveryFile $apiRelFile -NoServiceEnv | Out-Null
+        & $install -ConfigDir $noCompDir -BashPath $noCompBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -NonInteractive | Out-Null
     }
-    finally {
-        Pop-Location
-    }
-    Check 'relative API path is not misjudged as duplicate' ((Read-ConfigFrom $apiRelDir)['shell'] -eq $fakeBashNorm)
-
-    # 12. Helper check: Windows argument quoting for values with spaces/quotes.
-    $quoted = Join-WindowsArguments @('service', 'set', 'env', 'PROMPT_COMMAND', 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi')
-    Check 'Windows argument quoting wraps PROMPT_COMMAND' ($quoted -eq 'service set env PROMPT_COMMAND "if [ -f \"${BASH_ENV:-}\" ]; then . \"$BASH_ENV\"; fi"') $quoted
-
-    # 13. Service environment via a fake CLI: PROMPT_COMMAND is set, preserved
-    #     on reinstall, and restored on uninstall.
-    $serviceConfigDir = Join-Path $root 'config-service'
-    $fakeCliScript = Join-Path $root 'fake-cli.ps1'
-    $fakeCliCmd = Join-Path $root 'fake-cli.cmd'
-    $serviceEnvFile = Join-Path $root 'service-env.json'
-    $fakeCliCode = @'
-param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArgs)
-$ErrorActionPreference = 'Stop'
-$envFile = Join-Path (Split-Path -Parent $PSCommandPath) 'service-env.json'
-function Read-EnvMap {
-    $map = [ordered]@{}
-    if (Test-Path -LiteralPath $envFile) {
-        $text = [IO.File]::ReadAllText($envFile)
-        if ($text.Trim()) {
-            $obj = $text | ConvertFrom-Json
-            foreach ($prop in $obj.PSObject.Properties) { $map[[string]$prop.Name] = [string]$prop.Value }
-        }
-    }
-    return $map
-}
-function Save-EnvMap([object]$Map) {
-    $json = if ($Map.Count -eq 0) { '{}' } else { $Map | ConvertTo-Json -Depth 10 }
-    [IO.File]::WriteAllText($envFile, $json, (New-Object Text.UTF8Encoding($false)))
-}
-if ($CliArgs.Count -ge 3 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'get' -and $CliArgs[2] -eq 'env') {
-    $map = Read-EnvMap
-    if ($map.Count -eq 0) { Write-Output '{}' } else { $map | ConvertTo-Json -Depth 10 }
-    exit 0
-}
-if ($CliArgs.Count -ge 5 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'set' -and $CliArgs[2] -eq 'env') {
-    $map = Read-EnvMap
-    $name = $CliArgs[3]
-    $existing = $null
-    foreach ($key in @($map.Keys)) { if ([string]$key -ieq $name) { $existing = [string]$key } }
-    if ($existing) { $map[$existing] = [string]$CliArgs[4] } else { $map[$name] = [string]$CliArgs[4] }
-    Save-EnvMap $map
-    exit 0
-}
-if ($CliArgs.Count -ge 4 -and $CliArgs[0] -eq 'service' -and $CliArgs[1] -eq 'unset' -and $CliArgs[2] -eq 'env') {
-    $map = Read-EnvMap
-    $name = $CliArgs[3]
-    $existing = $null
-    foreach ($key in @($map.Keys)) { if ([string]$key -ieq $name) { $existing = [string]$key } }
-    if ($existing) { $map.Remove($existing) }
-    Save-EnvMap $map
-    exit 0
-}
-if ($CliArgs.Count -ge 3 -and $CliArgs[0] -eq 'api' -and $CliArgs[1] -eq 'get' -and $CliArgs[2] -eq '/api/config/shell') {
-    Write-Output '[]'
-    exit 0
-}
-Write-Output '[]'
-exit 0
-'@
-    Write-Utf8Text $fakeCliScript $fakeCliCode
-    Write-Utf8Text $fakeCliCmd "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0fake-cli.ps1`" %*`r`n"
-    $expectedPromptCommand = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
-    $previousTerminal = $env:OPENCODE_TERMINAL
-    # Service-env install must also work when invoked from OpenCode's shell tool.
-    $env:OPENCODE_TERMINAL = '1'
+    catch { $noCompErr = $_ }
+    Check 'missing compiler fails noninteractively without changes' ($null -ne $noCompErr -and ([string]$noCompErr.Exception.Message) -match 'No MSYS2 compiler' -and (Read-Utf8Text (Join-Path $noCompDir 'opencode.json')) -ceq $noCompConfig -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell')))
+    $probeErr = $null
     try {
-        Write-Utf8Text $serviceEnvFile '{}'
-        & $install -ConfigDir $serviceConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
-        $serviceEnv = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'service install sets BASH_ENV' ($serviceEnv['BASH_ENV'] -eq ($pluginPath + '/bash-env.sh'))
-        Check 'service install sets MSYSTEM and CHERE_INVOKING' ($serviceEnv['MSYSTEM'] -eq 'UCRT64' -and $serviceEnv['CHERE_INVOKING'] -eq '1')
-        Check 'service install sets PROMPT_COMMAND' ([string]$serviceEnv['PROMPT_COMMAND'] -eq $expectedPromptCommand) ([string]$serviceEnv['PROMPT_COMMAND'])
+        & $install -ConfigDir $noCompDir -BashPath $noCompBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -AllowDotNetFallback -NonInteractive | Out-Null
+    }
+    catch { $probeErr = $_ }
+    Check 'failed wrapper probe leaves config and directory untouched' ($null -ne $probeErr -and (Read-Utf8Text (Join-Path $noCompDir 'opencode.json')) -ceq $noCompConfig -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'opencode.json.msys-shell.bak')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell.install-log.json')) -and -not (Test-Path -LiteralPath (Join-Path $noCompDir 'msys-shell')))
 
-        & $install -ConfigDir $serviceConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
-        $serviceEnvAgain = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'reinstall keeps PROMPT_COMMAND unchanged' ([string]$serviceEnvAgain['PROMPT_COMMAND'] -eq $expectedPromptCommand -and @($serviceEnvAgain.Keys).Count -eq 4)
-
-        & $install -ConfigDir $serviceConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
-        $serviceEnvRolled = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'service uninstall removes all managed env' (-not $serviceEnvRolled.Contains('PROMPT_COMMAND') -and -not $serviceEnvRolled.Contains('BASH_ENV') -and -not $serviceEnvRolled.Contains('MSYSTEM') -and -not $serviceEnvRolled.Contains('CHERE_INVOKING'))
-
-        # An existing PROMPT_COMMAND override is replaced and restored verbatim.
-        $customPrompt = 'echo custom-prompt'
-        Write-Utf8Text $serviceEnvFile ([ordered]@{ PROMPT_COMMAND = $customPrompt } | ConvertTo-Json)
-        $restoreConfigDir = Join-Path $root 'config-service-restore'
-        & $install -ConfigDir $restoreConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
-        $serviceEnvCustom = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'install replaces existing PROMPT_COMMAND with prompt hook' ([string]$serviceEnvCustom['PROMPT_COMMAND'] -eq $expectedPromptCommand) ([string]$serviceEnvCustom['PROMPT_COMMAND'])
-        & $install -ConfigDir $restoreConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
-        $serviceEnvRestored = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'uninstall restores previous PROMPT_COMMAND verbatim' ($serviceEnvRestored['PROMPT_COMMAND'] -eq $customPrompt) ([string]$serviceEnvRestored['PROMPT_COMMAND'])
-
-        # Legacy state from the earlier PATH-based installer: reinstall removes
-        # the stale service PATH override and drops PATH from rollback state.
-        $legacyConfigDir = Join-Path $root 'config-service-legacy'
-        New-Item -ItemType Directory -Force -Path $legacyConfigDir | Out-Null
-        $legacyState = [ordered]@{
-            version  = 1
-            plugin   = $pluginPath
-            bash     = $fakeBashNorm
-            msystem  = 'UCRT64'
-            envScript = $pluginPath + '/bash-env.sh'
-            previous = [ordered]@{
-                shell      = [ordered]@{ present = $false; value = $null }
-                serviceEnv = [ordered]@{
-                    BASH_ENV       = [ordered]@{ present = $false; value = $null }
-                    MSYSTEM        = [ordered]@{ present = $false; value = $null }
-                    CHERE_INVOKING = [ordered]@{ present = $false; value = $null }
-                    PATH           = [ordered]@{ present = $false; value = $null }
-                }
-            }
+    # 8. Upgrade from the old installer: legacy plugin entries must be removed
+    #    before backup, and old state/service env/wrapper files cleaned up.
+    $upgradeDir = Join-Path $root 'config-upgrade'
+    $oldPrompt = 'if [ -f "${BASH_ENV:-}" ]; then . "$BASH_ENV"; fi'
+    $oldEnvScript = $pluginPath + '/bash-env.sh'
+    $oldConfigObj = [ordered]@{
+        '$schema' = 'https://opencode.ai/config.json'
+        plugins   = @(
+            'C:/keep/other-plugin',
+            'C:/old/plugins/msys-shell',
+            [ordered]@{ package = $pluginPath; options = [ordered]@{ bash = $realBashNorm; msystem = 'UCRT64'; envScript = $oldEnvScript } }
+        )
+        shell     = $realBashNorm
+        model     = 'upgrade-model'
+    }
+    Write-ConfigTo $upgradeDir $oldConfigObj
+    New-Item -ItemType Directory -Force -Path (Join-Path $upgradeDir 'msys-shell') | Out-Null
+    Write-Utf8Text (Join-Path $upgradeDir 'msys-shell.state.json') '{"version":2,"obsolete":true}'
+    Write-Utf8Text (Join-Path $upgradeDir 'opencode.json.msys-shell.bak') '{"stale":true,"plugins":["C:/old/plugins/msys-shell"]}'
+    Write-Utf8Text (Join-Path $upgradeDir 'msys-shell\old-bash.exe') 'old'
+    Write-Utf8Text (Join-Path $upgradeDir 'msys-shell\old-bash.conf') 'old'
+    Write-Utf8Text (Join-Path $upgradeDir 'service.json') ([ordered]@{
+        password = 'keep-pass'
+        env      = [ordered]@{
+            BASH_ENV       = $oldEnvScript
+            MSYSTEM        = 'UCRT64'
+            CHERE_INVOKING = '1'
+            PROMPT_COMMAND = $oldPrompt
+            USER_VAR       = 'keep'
         }
-        Write-Utf8Text (Join-Path $legacyConfigDir 'msys-shell.state.json') ($legacyState | ConvertTo-Json -Depth 20)
-        $stalePath = 'C:\msys64\ucrt64\bin;C:\msys64\usr\bin;C:\Windows'
-        Write-Utf8Text $serviceEnvFile ([ordered]@{ PATH = $stalePath; BASH_ENV = 'old'; MSYSTEM = 'UCRT64'; CHERE_INVOKING = '1' } | ConvertTo-Json)
-        & $install -ConfigDir $legacyConfigDir -BashPath $fakeBash -CliPath $fakeCliCmd | Out-Null
-        $legacyEnv = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        $legacyStateAfter = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $legacyConfigDir 'msys-shell.state.json'))
-        Check 'legacy PATH override is removed on reinstall' (-not $legacyEnv.Contains('PATH')) ([string]$legacyEnv['PATH'])
-        Check 'legacy reinstall sets PROMPT_COMMAND' ([string]$legacyEnv['PROMPT_COMMAND'] -eq $expectedPromptCommand)
-        Check 'legacy rollback state drops PATH record' (-not $legacyStateAfter['previous']['serviceEnv'].Contains('PATH'))
-        & $install -ConfigDir $legacyConfigDir -Uninstall -CliPath $fakeCliCmd | Out-Null
-        $legacyEnvRolled = ConvertFrom-JsonHashtable (Read-Utf8Text $serviceEnvFile)
-        Check 'legacy uninstall removes remaining managed env' (@($legacyEnvRolled.Keys).Count -eq 0)
-    }
-    finally {
-        $env:OPENCODE_TERMINAL = $previousTerminal
-    }
+    } | ConvertTo-Json -Depth 20)
+
+    & $install -ConfigDir $upgradeDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery @compileParams | Out-Null
+    $upConfig = Read-ConfigFrom $upgradeDir
+    $upLog = Get-Log $upgradeDir
+    $upBackup = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $upgradeDir 'opencode.json.msys-shell.bak'))
+    $upService = ConvertFrom-JsonHashtable (Read-Utf8Text (Join-Path $upgradeDir 'service.json'))
+
+    $upConfigText = Read-Utf8Text (Join-Path $upgradeDir 'opencode.json')
+    $upBackupText = Read-Utf8Text (Join-Path $upgradeDir 'opencode.json.msys-shell.bak')
+    Check 'upgrade removes legacy plugin entries from config' (-not (Test-ConfigHasLegacyPlugin $upConfig) -and $upConfigText -match 'C:/keep/other-plugin' -and $upConfig['model'] -eq 'upgrade-model' -and $upConfig['shell'] -match 'msys-bash-')
+    Check 'upgrade backup excludes legacy plugin entries' (-not ($upBackupText -match 'msys-shell') -and $upBackupText -match 'C:/keep/other-plugin' -and $upBackup['shell'] -eq $realBashNorm -and $upBackup['model'] -eq 'upgrade-model')
+    Check 'upgrade log records removed legacy plugin entries' (@($upLog['removedLegacyPlugins']).Count -ge 2 -and @($upLog['changedKeys']) -contains 'plugins' -and @($upLog['changedKeys']) -contains 'shell') ("removed=$(@($upLog['removedLegacyPlugins']) -join ',') changed=$(@($upLog['changedKeys']) -join ',')")
+    Check 'upgrade removes old state file and leftover wrapper files' ($upLog['legacyStateRemoved'] -eq $true -and -not (Test-Path -LiteralPath (Join-Path $upgradeDir 'msys-shell.state.json')) -and -not (Test-Path -LiteralPath (Join-Path $upgradeDir 'msys-shell\old-bash.exe')) -and -not (Test-Path -LiteralPath (Join-Path $upgradeDir 'msys-shell\old-bash.conf')) -and @($upLog['legacyFilesRemoved']).Count -ge 2)
+    Check 'upgrade cleans legacy service env variables and keeps others' ($upService['password'] -eq 'keep-pass' -and $upService['env']['USER_VAR'] -eq 'keep' -and -not $upService['env'].Contains('BASH_ENV') -and -not $upService['env'].Contains('MSYSTEM') -and -not $upService['env'].Contains('CHERE_INVOKING') -and -not $upService['env'].Contains('PROMPT_COMMAND') -and @($upLog['legacyServiceEnvRemoved']).Count -eq 4)
+
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pluginDir 'verify.ps1') -ConfigDir $upgradeDir -Deep | Out-Null
+    Check 'verify passes on upgraded install and asserts no legacy leftovers' ($LASTEXITCODE -eq 0)
+
+    & $install -ConfigDir $upgradeDir -Uninstall | Out-Null
+    $upRolled = Read-ConfigFrom $upgradeDir
+    Check 'uninstall after upgrade restores sanitized backup without legacy entry' ($upRolled['shell'] -eq $realBashNorm -and (@($upRolled['plugins']) -contains 'C:/keep/other-plugin') -and -not ((Read-Utf8Text (Join-Path $upgradeDir 'opencode.json')) -match 'msys-shell'))
+
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'interactive.ps1') -BashPath $realBash | Out-Null
+    Check 'interactive prompt branches pass' ($LASTEXITCODE -eq 0)
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

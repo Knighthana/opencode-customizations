@@ -8,6 +8,7 @@
 - Psychoscript 插件首次加载或文件内容变化后，客户端应在 `Settings > Extensions > Plugins` 中要求用户确认并启用。
 - 声明 `server-write` 的插件应在信任提示中明确列出该能力。
 - 公开仓库的文档和配置样例不应包含本机绝对路径、日志原文或凭据。
+- 公开仓库不应跟踪二进制可执行文件或库文件；原生 wrapper 在安装时本地编译。
 - 面向公开仓库的变更应通过 `tools/check-public.ps1` 扫描。
 
 ## Enter 与发送按键
@@ -70,21 +71,36 @@
 
 ## MSYS2 Shell（msys-shell）
 
-- `msys-shell` 应在当前选中的 shell 指向插件配置的 MSYS2 bash 时，通过 `ctx.shell.hook("create.before")` 注入 `MSYSTEM`、`PATH`、`BASH_ENV`、`CHERE_INVOKING`，不得覆盖用户改选的其他 shell。
-- 插件应在 shell 工具说明中说明 MSYS2 bash 的语法及适用条件，不把未选中的 shell 描述为当前 shell。
-- `install.ps1` 应把插件目录及 `bash` / `msystem` / `envScript` 选项合并进全局 `opencode.json`，设置全局 `shell` 与后台服务环境，并在修改前记录回滚状态。
-- 文档应说明 Desktop 2.6.1 的持久终端处理器尚未读取配置的 `shell`（到 2.6.3 才修复）；2.6.1 上插件保证 agent shell 与命令插值使用 MSYS2 bash，2.6.3+ 的持久终端也跟随配置。
-- `install.ps1` 应接受有序的 `-BashPath` 候选列表，并在发现阶段收集显式列表、已有配置与状态、`MSYS2_ROOT`、常见目录和 PATH 等来源，不在发现阶段提前裁剪。
+- `msys-shell` 应让 Windows 上的 agent shell 与 Desktop 2.6.3+ 内置终端使用配置的 MSYS2 bash 和工具链，并保留工作目录、参数、标准流和退出码。
+- 命令正常返回后，由命令显式启动的后台任务应继续运行；在 OpenCode 中止运行中的命令时，不得留下包装器启动的进程树。
+- 安装不应修改 OpenCode 后台服务环境，也不得影响未选中本项的其他 shell。
+- 安装不应注册额外的模型工具，也不得向工具说明或模型上下文注入提示。
+- `install.ps1` 应接受有序的 `-BashPath` 候选列表、`-Msystem`、`-ConfigDir` 等参数，并在修改配置前完成可用性检查；无法安全合并 `opencode.jsonc` 或候选全部无效时须报错且不改动配置。
 - 候选选择应逐项校验并跳过无效项，优先按用户给定顺序选取第一个有效项。
 - 用户显式候选列表全部无效时，安装应报错且不改配置，不静默改用自动发现结果。
 - 候选应规范化并按真实文件身份自相去重，再与 `/api/config/shell` 候选项按同一文件身份比较，同一可执行文件已被 Desktop 发现时不产生新的视觉重复项。
 - 与 `/api/config/shell` 已有项指向同一文件时，应写入该发现项返回的原始 `path` 字符串；无法确定解析基准的相对路径或带环境变量/助记符的路径不得误判为重复。
-- 自动选择应作为安装最后一步，只写入最终选中的 shell 值，不修改或删减 Desktop 的候选列表。
-- `install.ps1 -Uninstall` 应恢复安装前的 `shell` 配置和后台服务环境，并移除插件条目、状态文件与安装备份。
-- `install.ps1` 与 `verify.ps1` 应同时识别 Rune（根目录 `opencode-cli.exe` / `opencode-desktop.exe`）和 Electron（`resources\opencode-cli.exe` / `OpenCode.exe`）两种 Desktop 安装目录布局。
-- `verify.ps1` 应检查插件文件、全局配置、回滚状态、服务端插件列表、服务环境变量，以及有序候选去重与 hook 手动选择保护的关键结构。
-- `verify.ps1` 在 Rune 安装布局下应优先读取安装目录的 `opencode-cli.version` 显示 Desktop 版本，避免把启动器 exe 的版本号当成 Desktop 版本。
-- `tests/test.ps1` 应使用临时配置目录与 `-NoServiceEnv` 覆盖安装、重复安装、回滚、有序候选列表、无效列表失败、真实文件身份去重及 API 发现项复用，不修改真实配置与后台服务。
+- 安装器应从 `opencode.json` 以及安装日志已记录的备份中移除指向 `msys-shell` 的旧插件条目后再生成备份。
+- 安装器应只修改全局 `shell`，并留下记录生成文件、备份位置和清理动作的安装日志。
+- 安装器应清理发现的旧状态文件、旧服务环境变量和旧残留 wrapper 文件，并把清理动作记入安装日志。
+- 安装失败时应保留安装日志供手动撤销。
+- 卸载应恢复安装前的整份 `opencode.json`（原本不存在时删除该文件），并删除生成的 shell 文件和安装日志。
+- `msys-shell` 应在安装时本地编译 wrapper，并在已安装的 wrapper ABI 兼容、构建版本足够新且用户未显式要求重编时复用。
+- wrapper 应以不与正常 shell 参数冲突的保留参数报告 ABI 兼容码与构建版本；ABI 不兼容必须重编，ABI 兼容但构建版本落后时须更新或重新编译。
+- 单独传入 `-Rebuild`、`-Compiler` 或 `-CscPath` 应视为显式重编请求，不得静默忽略。
+- 本地编译应优先使用 MSYS2 当前平台可用的 gcc/clang/cc：恰好一个就直接使用，多个时询问用户选择；ARM64 的 MSYS2 编译只使用 CLANGARM64。
+- 找不到 MSYS2 编译器时应询问是否改用 Windows 自带 .NET Framework 编译器，用户拒绝或编译器不可用时明确失败。
+- 非交互运行时应支持通过参数直接指定编译器、是否重编或允许 .NET 回退，缺少必要选择时直接失败而不得等待输入。
+- .NET 回退应优先使用 64 位编译器、没有时使用 32 位编译器，并生成 AnyCPU IL wrapper 而非锁定 32 位。
+- 安装器应在备份和修改配置之前完成 wrapper 编译、架构检查、ABI 查询和一次最小运行探测；用户拒绝编译、无编译器、编译失败或探测失败时配置和配置目录保持原样。
+- 安装日志应记录 wrapper 来源（复用/编译器类型）、编译器及版本、ABI 与构建版本。
+- 文档应说明 ARM64 的 MSYS2 编译只使用 CLANGARM64、找不到时可按询问回退 .NET，并记录 wrapper 未签名限制。
+- 文档应说明 Desktop 2.6.1 内置终端不跟随全局 `shell`、2.6.3+ 跟随，以及卸载会整文件恢复配置的限制。
+- 两套 wrapper 应一致处理带引号的 PATH 条目、`\\?\` 长路径前缀和大小写不敏感去重。
+- `verify.ps1` 与 `tests/test.ps1` 应验证包装器设置的环境、参数转发、退出码、标准流和工作目录。
+- `tests/test.ps1` 应验证后台任务存活、异常终止后的进程清理，以及安装、卸载、升级清理和 wrapper 复用/重编流程。
+- `verify.ps1` 应断言配置与备份中没有旧 `msys-shell` 插件条目、旧状态文件和旧服务环境残留。
+- `tests/test.ps1` 应覆盖多编译器选择与 .NET 回退询问等交互分支。
 
 ## CLI / TUI 键位
 

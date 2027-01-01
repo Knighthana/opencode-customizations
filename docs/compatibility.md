@@ -9,7 +9,6 @@
 | `plugin.toml` + `init.js`（Psychoscript contract 1.21） | 插件 API | 中 | 各 Psychoscript 插件 `verify.ps1 -Deep` |
 | `AddCommand` / `AddComposerPill` / `AddSlot` / `AddDialog` / `Sessions` / `Composer` / `Workspace.PickDirectoryAsync` / `Server.RpcAsync` / `Server.RequestAsync` | Psychoscript API | 中 | `verify.ps1 -Deep` 检查关键 API 调用 + 实际界面验证 |
 | `@opencode/plugin` `Plugin.define` / `ctx.tool.transform` / `ctx.tool.hook("execute.after")` | 服务端插件 API | 中 | `opencode-lsp` 的 `verify.ps1` 和 `tests/run.ps1` |
-| `ctx.shell.hook("create.before")` / `ctx.tool.transform` | 服务端插件 API | 中 | `msys-shell` 的 `verify.ps1` 和 `tests/test.ps1` |
 | `ctx.tool.namespace` / `options.codemode` | 插件 API | 中 | `opencode-lsp` 的测试与真实会话 |
 | `Commands.Run`（非内置插件只能运行自己的命令；`Composer` 无提交草稿方法） | Psychoscript 插件 API 权限 | 高 | `enter-newline/verify.ps1 -Deep` 检查不调用 `Commands.Run` + 实际按键验证 |
 | 顶层 `lsp` 配置字段 | V2 接受但官方不执行 | 中 | `opencode-lsp` 的 config 测试 |
@@ -20,8 +19,8 @@
 
 `verify.ps1 -Deep` 全绿表示当前 Desktop 上的结构检查通过，**不等于所有功能和界面行为都没有冲突**。版本号不作为 `verify` 的放行条件，但仓库按已验证的 OpenCode Desktop 版本打里程碑 tag，并在 README「版本与里程碑」中明确各 tag 的插件安装分配（推荐安装 / 默认启用 / 可选 / 推荐不安装），规则见 [`maintenance.md`](maintenance.md)。
 
-`msys-shell` 的 `verify.ps1` 会打印 `Desktop <版本> / CLI <版本>`，仅用于诊断和回溯；其他插件的 `verify.ps1` 只输出结构与配置检查结果。Rune 2.6.1+ 的 Desktop 版本优先读取安装目录的 `opencode-cli.version`，避免把启动器 exe 的版本号（1.1.1）当成 Desktop 版本。
-Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 检查安装状态、插件加载、服务环境以及有序候选列表、文件身份去重和 hook 手动选择保护结构。
+`msys-shell` 的 `verify.ps1` 只输出 Desktop 版本（读取安装目录的 `opencode-cli.version`，避免把启动器 exe 的版本号当成 Desktop 版本），并检查 shell 配置与包装器行为，不依赖服务端插件接口；中止命令树仅通过 `taskkill /T /F` 模拟验证，未做桌面界面点击复核。
+Psychoscript 插件的 `-Deep` 检查 `plugin.toml` / `init.js`、manifest、配置路径和关键 API；`opencode-lsp` 的 `-Deep` 检查服务端插件加载、测试入口和协议 fixture 是否齐全；`msys-shell` 的 `-Deep` 执行包装器验证参数转发、退出码和工作目录。
 
 ### Electron 阶段（Desktop 2.5.1 及以前）
 
@@ -41,15 +40,14 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 
 | 依赖 | 类型 | 风险 | 检查方式 |
 | --- | --- | --- | --- |
-| `ctx.shell.hook("create.before")` | 插件 API | 中 | `verify.ps1` 检查服务端是否加载 `msys-shell` |
-| `ctx.tool.transform` 更新 `shell` 工具说明 | 插件 API | 低（尽力而为） | 插件内 try/catch，失败不影响 shell hook |
-| `/api/config/shell`（经 `opencode-cli.exe api get`） | OpenCode 服务端 HTTP API | 中 | 安装脚本读取发现结果做真实文件身份去重；接口不可用时跳过视觉去重 |
-| 全局 `shell` 配置 + 后台服务环境 | OpenCode 配置/服务行为 | 低 | `verify.ps1` 检查配置、状态文件和服务环境（含 `PROMPT_COMMAND`） |
-| `persistentPty.create` + `opencode-pty` 环境重建 | OpenCode Desktop / MSYS2 行为 | 中 | 2.6.7 实测 `/api/pty` 会给登录 shell 追加 `-l`，但内置终端走的 `persistentPty.create` 不追加；`opencode-pty` 从系统/用户注册表重建环境，注册表 `Path` 覆盖服务 `PATH`。交互式非登录 bash 不读 `/etc/profile` 且忽略 `BASH_ENV`，安装器用服务环境 `PROMPT_COMMAND` 在首个提示符前 source `bash-env.sh`，`verify.ps1` 检查 `PROMPT_COMMAND` |
+| 全局 `shell` 指向生成的包装器 | OpenCode 配置 / shell 启动行为 | 低 | `verify.ps1` 检查配置并实际执行包装器验证环境变量、`PATH`、`ls` / `cmd.exe`、ABI/构建查询 |
+| 本机编译的 wrapper（ABI/构建版本检查与最小运行探测） | 安装产物 | 低 | 首次安装或显式重编时编译；已安装且兼容时复用 |
+| MSYS2 gcc/clang/cc 或 Windows .NET Framework 4.x 编译器 | Windows / 安装环境 | 中 | 首次安装或重编时使用；ARM64 的 MSYS2 编译只使用 CLANGARM64，找不到时可按询问回退 .NET；交互选择或通过 `-Compiler`/`-CscPath`/`-AllowDotNetFallback` 指定，`-NonInteractive` 不等待输入 |
+| `/api/config/shell`（经 `opencode-cli.exe api get`） | OpenCode 服务端 HTTP API | 低 | 安装脚本读取发现结果做视觉去重；接口不可用时跳过 |
+| Desktop 2.6.3+ `persistentPty.create` 读取配置 `shell` | OpenCode Desktop 行为 | 中 | 2.6.1 的持久终端不跟随 `shell`；2.6.3+ 跟随。窗口尺寸、Ctrl+C 等真实控制台行为未自动化验证 |
+| OpenCode 中止 shell 时终止进程树 | Bun Windows kill 分支（可执行文件中为 `taskkill /pid <pid> /T /F`） | 中 | 测试模拟该命令，确认 wrapper、bash 和后台命令整棵树被结束 |
 
-即使插件因为接口变化加载失败，安装脚本写入的全局 `shell` 和后台服务
-`BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING` / `PROMPT_COMMAND` 仍然让 bash 可运行；`verify.ps1`
-的 `Server lists msys-shell` 会失败并提示需要更新插件。
+`msys-shell` 不注册服务端插件，也不修改后台服务环境；卸载时整份恢复安装前的 `opencode.json` 备份。
 
 ## 验证记录
 
@@ -69,7 +67,7 @@ Desktop 2.6.1 起 `net-proxy` 的窗口端迁移到 Psychoscript；旧版（2.5.
 | 2026-12-20 | 2.6.1 | 2.6.1 | Windows | 按上游 `v2.6.1` 源码复核原生提交键位与 `Commands.Run` 拒绝；6 个插件 `verify -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；`Settings > Shortcuts` 搜索「换行」仅显示 `enter-newline` 的「插入换行」默认 `Enter`；界面重置残留 keybind 后 `settings.v3.keybinds = {}`；确认 2.6.1 持久终端不读取配置 `shell` | 通过 |
 | 2026-12-25 | 2.6.7 | 2.6.7 | Windows | 远端复核快捷键与原生 `prompt.newline` 单绑定行为：Settings 录制 `Enter` 会替换默认 `Shift+Enter`（`+` 仅追加多段序列，不能录并列键），已重新启用 `enter-newline` 承接 `Enter`、原生 `prompt.newline` 保留 `Shift+Enter`；记录当时 keybinds 的 `prompt.submit = mod+enter` / `prompt.submit.alternate = mod+shift+enter` 需恢复为解除 `prompt.submit` 与默认 `mod+enter` 反向投递 | 复查通过（该机键位待修正，后于 2026-12-26 合并修正） |
 | 2026-12-26 | 2.6.7 | 2.6.7 | Windows | 本地从 2.6.1 直接升级复核：4 个 Psychoscript 窗口插件（contract 1.21）显示 On；服务端 `opencode-lsp` / `msys-shell` / `net-proxy` 加载；`lsp` tools 可用（`lsp.servers` 列出内置服务器）；`msys-shell` agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc；`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过；实测发现并修复 `net-proxy` 新会话页重复胶囊（2.1.0）；实测 `enter-newline` 的 `Enter` 被原生 `prompt.submit` 抢占，验证 native-only 方案（`prompt.newline=enter` + `prompt.submit=none`，`Enter` 换行/`Ctrl+Enter` 发送正常但失去 `Shift+Enter`），合并远端 2026-12-25 修正后改为推荐混合方案（保持插件负责 `Enter`、解除 `prompt.submit`、原生 `prompt.newline` 保留 `Shift+Enter`，本机已重装插件并实测 `Enter`/`Shift+Enter` 均换行）；`session-overview` 任务全览面板、`session-directory` 目录选择器、net-proxy 直连/auto 切换均实测可用；6 个插件 `verify -Deep` + `check-public.ps1` 通过 | 通过（合并远端后 2.6.7 兼容修正完成） |
-| 2027-01-01 | 2.7.0 | 2.7.0 | Windows | 本机自动升级到 2.7.0 后复核：contract 仍为 1.23（与 2.6.7 的 `contract.json` 完全相同），7 个插件加载、窗口插件 4 个 On、`session-overview` 保持 Off；实测 `enter-newline` 的 `Enter`/`Shift+Enter` 换行、`composer-tab-lock` 的 Tab 留焦、`net-proxy` 会话/新会话/Home 胶囊与弹出菜单、`session-directory` 标题栏按钮与原生目录选择器、`opencode-lsp` 的 `tools.lsp.servers`、`msys-shell` agent shell（MSYS2 bash 5.3.20 / UCRT64 / gcc）都正常；临时启用 `session-overview` 可打开「任务全览」对话框（35 个会话），但仍覆盖原生 Home 并占用 `Alt+Home`，已恢复禁用；`lsp/tests/run.ps1` 13 通过 / 1 跳过、`msys-shell/tests/test.ps1` 41 通过；`msys-shell/verify.ps1 -Deep` 曾因本机 `service.json` 停留在 2026-12-19 旧安装（早于 2026-12-26 的 `PROMPT_COMMAND` 修复）而失败，非 2.7.0 兼容性问题；会话空闲后已自动重跑 `install.ps1` 补齐并重跑 `verify -Deep` 全 PASS | 通过（未发现 2.7.0 新不兼容；`msys-shell` 服务环境已更新） |
+| 2027-01-01 | 2.7.0 | 2.7.0 | Windows | 7 个本地插件复核；`msys-shell` tests 64 通过、`verify.ps1 -Deep` 全 PASS | 通过 |
 
 2.3.0 → 2.3.2 的变化（插件无需修改的原因）：
 
@@ -122,7 +120,7 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
    powershell -File .\desktop\windows\plugins\msys-shell\tests\test.ps1
    ```
 
-   旧版 Electron 插件（2.5.1 及以前）的无头浏览器行为测试 `tests/test.ps1` 仅作为历史测试保留，在 Rune 版本会提示 `Skipped` 并跳过；当前流程改用 `verify.ps1 -Deep` 和实际界面验证。未安装的插件（例如本机未安装的 `msys-shell`）运行 `verify.ps1 -Deep` 会报告配置缺失或未加载；先运行对应 `install.ps1`，或按版本分配跳过。
+   旧版 Electron 插件（2.5.1 及以前）的无头浏览器行为测试 `tests/test.ps1` 仅作为历史测试保留，在 Rune 版本会提示 `Skipped` 并跳过；当前流程改用 `verify.ps1 -Deep` 和实际界面验证。未安装的插件运行 `verify.ps1 -Deep` 会报告配置缺失或未加载；先运行对应 `install.ps1`，或按版本分配跳过。
 
 3. 按结果处理：
 
@@ -130,7 +128,7 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 | --- | --- | --- |
 | `Config points at this plugin` | 全局配置没指向当前路径（常见于仓库移动后） | 重新运行 `install.ps1`，或改写配置里的路径 |
 | `Configured local plugin paths exist` | 配置里有本地插件路径不存在 | 重新运行对应 `install.ps1`（会替换同名旧路径），或手动改写路径 |
-| `Server lists enter-newline` / `Server lists opencode-lsp` / `Server lists net-proxy` / `Server lists msys-shell` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
+| `Server lists enter-newline` / `Server lists opencode-lsp` / `Server lists net-proxy` | 后台服务没加载插件 | 等待/重启 Desktop；检查插件目录和全局配置 |
 | `opencode-lsp` 测试里的 `protocol` / `config` 失败 | LSP 插件 API 或配置语义变了 | 对照官方插件文档和 LSP 3.17 metaModel 更新测试 |
 | 插件完全不在 `Settings > Extensions > Plugins` | Psychoscript 插件加载方式或 manifest/API 变化 | 对照最新 Psychoscript 文档检查 `plugin.toml` / `init.js` |
 | 对话框/菜单空白 | `ui.row` / `ui.col` / `ui.box` 的 children 传成了可变参数 | 改为传入 children 数组 |
@@ -159,7 +157,7 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 2.6.1 没有原生 Home：`opencode-desktop.dll` 中不存在 2.6.3 加入的 `home_button` / `Bind::Home`，因此 2.6.3 文档记录的 `session-overview` 图标重复 / 覆盖和 `Alt+Home` 冲突在 2.6.1 上不存在。
 - Desktop 2.6.1 的 `Settings > Shortcuts > 提示` 会列出 `enter-newline` 的插件命令，并支持原生录制改键和「解除绑定」；`enter-newline` 2.3.0 因此移除自建的「Ctrl+Enter 发送方式」下拉，把按键拆成四个功能命令（默认 `Enter` / `Ctrl/Cmd+Enter` / `Alt+Enter` / 未绑定）。其中 `steer` / `queue` / `system` 因 `Commands.Run` 权限限制在 2.6.1 上同样不可用，实际可用的是插入换行；2.4.0 的修正见 2.6.3 节。
 - Desktop 2.6.1 的原生提交键位已按上游 `v2.6.1` 源码（`opencode-ui/src/keymap/mod.rs`、`shell/view/composer.rs`、`session/inbox/send.rs`）复核，与 2.6.3 一致：`Ctrl+Enter` = `prompt.submit.alternate`（与 `后续消息行为` 相反）；`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队）；`Alt+Shift+Enter`（Windows/Linux）= `prompt.submit.inPlace`（默认投递、不滚动时间线）；`prompt.dictate` = `Ctrl+Shift+M`。2.6.3 节的 `enter-newline` 推荐配置同样适用于 2.6.1。
-- Desktop 2.6.1 的持久终端处理器 `persistentPty.create` 尚未读取位置配置的 `shell`（2.6.3 才加入 `configuredShell`）；因此 `msys-shell` 在 2.6.1 上保证 agent shell / 命令插值 / 服务环境走 MSYS2，但内置持久终端不跟随全局 `shell`。
+- Desktop 2.6.1 的持久终端处理器 `persistentPty.create` 尚未读取位置配置的 `shell`（2.6.3 才加入 `configuredShell`）；因此 2.6.1 的持久终端不读取全局 `shell`；agent shell 与命令插值通过配置的 shell 包装器走 MSYS2，内置持久终端不跟随。
 
 ## OpenCode Desktop 2.6.3 的变化
 
@@ -192,7 +190,7 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
   - 不要把 `prompt.submit` 改到 `Mod+Enter`：它和默认 `prompt.submit.alternate`（`Mod+Enter` / `Mod+Shift+Enter`）冲突，且 `PROMPT` 顺序 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline` 中 `SubmitAlternate` 排在 `Submit` 之前，`Mod+Enter` 仍会命中 `alternate`。`Alt+Enter`（`prompt.submit.first`）是插到队列**最前**而非队尾（`QueueFirst` / `first_queued`），要队尾追加可在 `后续消息行为 = Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`。2.6.1 / 2.6.3 没有原生 `prompt.newline` 抢占，仍可安装 `enter-newline` 2.4.0。
 - **`net-proxy` 新会话页重复胶囊（2.1.0 修复）**：2.6.7 的新会话页（草稿 composer）会像会话页一样渲染 `AddComposerPill`，而插件同时注册了 `new-session.composer.after` 槽位，导致新会话页出现两个「代理: 自动」胶囊（一个在输入框上方，一个在项目选择器下方）。2.1.0 删除了 `new-session.composer.after` 槽位，只保留 `AddComposerPill`（会话页 + 新会话页）和 `home.main`（原生 Home 视图会话列表上方）。实测会话页一个胶囊、新会话页一个胶囊、Home 视图一个胶囊；打开胶囊菜单切到「直连」后 `net-proxy.json` 从 `auto` 变为 `direct`，再切回「不干预（auto）」恢复 `auto`，RPC 与状态文件正常。
 - **`session-overview` 在 2.6.7 上仍可用但继续不推荐**：2.6.7 的顶部标签栏顺序为菜单、原生 Home（`sessions-stack`）、会话搜索、自动化；插件 `window.overlay` 固定 `pin: { left: 52, top: 8 }` 实际盖住的是原生 Home 图标（同一 `sessions-stack` 图标），而不是 2.6.1 时的会话搜索图标，所以搜索和自动化图标仍可见。实测点击该位置的图标打开的是插件的「任务全览」对话框（显示 24 个会话、搜索框、全部/运行中/需关注筛选，以及每行的打开/改名/归档/删除按钮），原生 Home 按钮和 `Alt+Home` 被插件入口占用。该插件在 2.6.3+ 仍按版本分配为可选安装、推荐不安装；已安装用户可在 `Settings > Extensions > Plugins` 关闭 `Session Overview`。
-- **`opencode-lsp` / `msys-shell` / `session-directory` 在 2.6.7 上无需修改**：`opencode-cli.exe plugin list` 仍列出 `opencode-lsp` 与 `msys-shell`；agent 工具列表出现 `lsp.servers` / `lsp.diagnostics` 等工具，`lsp.servers` 正常返回内置服务器状态；`msys-shell` 的 `verify.ps1 -Deep` 通过且 agent shell 实测为 `BASH_VERSION=5.3.20(3)-release`、`MSYSTEM=UCRT64`、`CHERE_INVOKING=1`、`gcc` 指向 `/ucrt64/bin/gcc`；`session-directory` 的「更改目录」按钮能打开原生目录选择器（标题「选择另一个目录以继续此会话」）并取消，`/api/session/:id/move` 接口未变。
+- **`opencode-lsp` / `session-directory` 在 2.6.7 上无需修改**：`opencode-cli.exe plugin list` 仍列出 `opencode-lsp`；agent 工具列表出现 `lsp.servers` / `lsp.diagnostics` 等工具，`lsp.servers` 正常返回内置服务器状态；`session-directory` 的「更改目录」按钮能打开原生目录选择器（标题「选择另一个目录以继续此会话」）并取消，`/api/session/:id/move` 接口未变。`msys-shell` 当日仍为服务端插件，随后于 2027-01-01 改为独立包装器并停止注册插件。
 - **本机 2.6.7 复核结果**：`msys-shell/tests/test.ps1` 29 通过；`lsp/tests/run.ps1` 5 通过 / 1 跳过（TS tsserver 未 bootstrap）；两个旧 Electron 无头测试 `Skipped` 并退出 0；`check-public.ps1` 扫描 115 个文件无发现；6 个桌面插件（`enter-newline`、`net-proxy` 2.1.0、`opencode-lsp`、`session-overview`、`session-directory`、`msys-shell`）的 `verify.ps1 -Deep` 全部通过。
 
 ## OpenCode Desktop 2.7.0 的变化（2027-01-01 本机实测）
@@ -202,12 +200,12 @@ OpenCode V2 的迁移文档明确说明：V2 接受并保留 `lsp` 配置，但�
 - 实际界面复核（Windows，顶部标签页布局）：
   - `enter-newline` 2.4.0：在新会话草稿输入 `abc` 后 `Enter` 换行、`Shift+Enter` 换行均正常且不发送；`settings.v3.keybinds` 仍为 `{"prompt.submit":"none"}`，继续使用「插件负责 `Enter` + 原生 `prompt.newline` 保留 `Shift+Enter`」的混合方案。
   - `composer-tab-lock` 1.0.0：主输入框聚焦时按 `Tab` 后继续键入，字符仍插入原光标位置，焦点没有离开输入框。
-  - `net-proxy` 2.1.0：会话页与新会话草稿的输入框上方各显示一个「代理: 自动」胶囊，点击可打开「走代理 / 直连 / 不干预（auto）」菜单（显示上游 `http://127.0.0.1:7897`）；Home 视图 `home.main` 槽位的胶囊也正常显示。状态仍为 `auto`，未改动 `net-proxy.json`。
+  - `net-proxy` 2.1.0：会话页与新会话草稿的输入框上方各显示一个「代理: 自动」胶囊，点击可打开「走代理 / 直连 / 不干预（auto）」菜单（显示上游地址）；Home 视图 `home.main` 槽位的胶囊也正常显示。状态仍为 `auto`，未改动 `net-proxy.json`。
   - `session-directory` 1.0.0：会话标题栏「更改目录」按钮可见，点击打开标题为「选择另一个目录以继续此会话」的原生目录选择器，取消正常。
   - `session-overview` 1.0.1：临时启用后点击左上角图标可打开「任务全览」对话框（列出 35 个会话、搜索、全部/运行中/需关注筛选与每行操作），功能本身可用；但顶部标签栏顺序仍是菜单、原生 Home、搜索、自动化，插件 `window.overlay` 的 `pin: { left: 52, top: 8 }` 仍覆盖原生 Home 图标并占用 `Alt+Home`，因此仍为**可选安装、推荐不安装**；复核后已恢复 Off（`plugin` 表 `session-overview enabled=0`，`plugin_trust` 仍为 4 条）。
 - 服务端插件与测试：
   - `opencode-lsp`：`verify.ps1 -Deep` 通过；`lsp/tests/run.ps1` 13 通过 / 1 跳过（TS tsserver 未 bootstrap）；Code Mode 中 `tools.lsp.servers` 实际可用并列出内置语言服务器。第一次 `verify` 的 `Server lists opencode-lsp` 瞬时失败（`opencode-cli.exe plugin list` 同时运行/启动服务时的竞态），单独重跑即通过，`plugin list` 列出全部 7 个插件。
-  - `msys-shell`：`tests/test.ps1` 41 通过；agent shell 实测 `BASH_VERSION=5.3.20(3)-release`、`MSYSTEM=UCRT64`、`CHERE_INVOKING=1`、`gcc` 指向 `/ucrt64/bin/gcc`；`verify.ps1 -Deep` 仅 `Service PROMPT_COMMAND sources BASH_ENV` 失败。原因是本机 `%USERPROFILE%\.config\opencode\service.json` 仍是 2026-12-19 的旧安装（只有 `BASH_ENV` / `MSYSTEM` / `CHERE_INVOKING`），早于 2026-12-26 的 `7c1b284`（为内置终端 PATH 增加 `PROMPT_COMMAND`），不是 2.7.0 的接口变化；2027-01-01 13:37 本会话空闲后已自动重跑 `desktop/windows/plugins/msys-shell/install.ps1` 补齐 `PROMPT_COMMAND`（exit 0），后台服务自动重启重连，随后 `verify.ps1 -Deep` 全 PASS（`Service PROMPT_COMMAND sources BASH_ENV` 通过）。修改服务环境会停止后台服务，OpenCode Desktop 的 sidecar 管理器会自动重新拉起并重连（源码见 `docs/desktop-internals.md`）；安装脚本不再检查 `OPENCODE_TERMINAL`，可以从 OpenCode 内置终端或 shell 工具运行。
+  - `msys-shell`：旧版服务环境方案已在当日后续迁移中移除，当前实现与验证见 `docs/desktop-internals.md` 和 CHANGELOG。
 - 其余常规自检：`composer-tab-lock`、`enter-newline`、`net-proxy`、`lsp`、`session-overview`、`session-directory` 的 `verify.ps1 -Deep` 均 PASS；`check-public.ps1` 通过。
 
 ## CLI / TUI 键位的版本差异

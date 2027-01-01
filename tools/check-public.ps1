@@ -74,9 +74,17 @@ foreach ($relative in Get-RepositoryFiles $root) {
 
   $bytes = [IO.File]::ReadAllBytes($file)
 
-  # Skip binaries: a public-source repo has no reason to embed secrets in them,
-  # and decoding them as text only produces noise.
-  if ([Array]::IndexOf($bytes, [byte]0) -ge 0) { continue }
+  # Binaries are not allowed in this repository; installers compile wrappers
+  # locally. Report them instead of silently scanning/skipping them.
+  if ([Array]::IndexOf($bytes, [byte]0) -ge 0 -or $relative -match '\.(exe|dll|so|dylib|pdb|obj)$') {
+    $findings.Add([pscustomobject]@{
+        File    = $relative
+        Line    = 0
+        Rule    = "binary file"
+        Content = "(binary payloads must be built locally, not committed)"
+      })
+    continue
+  }
 
   $scanned++
   $text = [Text.Encoding]::UTF8.GetString($bytes)
@@ -90,6 +98,47 @@ foreach ($relative in Get-RepositoryFiles $root) {
             Line    = $i + 1
             Rule    = $rule.Name
             Content = $lines[$i].Trim()
+          })
+      }
+    }
+  }
+}
+
+# Entry README shape guard (desktop plugins; new Windows entries must follow
+# the whitelist in docs/maintenance.md).
+$readmeForbidden = @(
+  @{ Name = "README implementation term"; Pattern = 'csc\.exe|install-log\.json|msys-bash\.cs|\bCAS\b|tests[\\/]test\.|\u4e0d\u518d\u7528\u6b63\u5219|\u7ea6 [0-9]+ \u884c|state\.json' }
+)
+$allowedH2Pattern = '^(?:\u662f\u4ec0\u4e48|\u4f5c\u7528|\u5b83\u505a\u4ec0\u4e48|\u8981\u6c42|\u5b89\u88c5|\u4f7f\u7528|\u9650\u5236|\u5378\u8f7d)$'
+foreach ($relative in Get-RepositoryFiles $root) {
+  $normalized = $relative -replace '\\', '/'
+  if ($normalized -notmatch '(^|/)desktop/(shared|windows|macos|linux)/plugins/[^/]+/README\.md$') { continue }
+  $file = Join-Path $root ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)
+  if (-not (Test-Path -LiteralPath $file)) { continue }
+  $bytes = [IO.File]::ReadAllBytes($file)
+  if ([Array]::IndexOf($bytes, [byte]0) -ge 0) { continue }
+  $text = [Text.Encoding]::UTF8.GetString($bytes)
+  $lines = [regex]::Split($text, "\r?\n")
+  for ($i = 0; $i -lt $lines.Length; $i++) {
+    $line = $lines[$i]
+    if ($normalized -match '^desktop/windows/plugins/[^/]+/README\.md$' -and $line -match '^##\s+(.+?)\s*$') {
+      $heading = $Matches[1]
+      if ($heading -notmatch $allowedH2Pattern) {
+        $findings.Add([pscustomobject]@{
+            File    = $relative
+            Line    = $i + 1
+            Rule    = "README section not in whitelist"
+            Content = $line.Trim()
+          })
+      }
+    }
+    foreach ($rule in $readmeForbidden) {
+      if ($line -match $rule.Pattern) {
+        $findings.Add([pscustomobject]@{
+            File    = $relative
+            Line    = $i + 1
+            Rule    = $rule.Name
+            Content = $line.Trim()
           })
       }
     }
