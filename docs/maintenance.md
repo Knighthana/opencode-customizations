@@ -80,7 +80,7 @@
 
 数据文件继续用 `_compat.ps1` 的 `Write-Utf8Text`（UTF-8 无 BOM）；PowerShell 脚本保持 ASCII / `\uXXXX` 或 UTF-8 with BOM，不用 `Set-Content -Encoding UTF8`。子进程管道显式按 UTF-8 无 BOM 字节读写，不依赖调用方控制台代码页。
 
-wrapper 只在标准输入和标准输出都是真实交互控制台时临时切换控制台代码页，管道/重定向不改；标准流只做字节转发，不增删 BOM。
+wrapper 在独占控制台（`GetConsoleProcessList` 只有自身）时无论标准流是否为管道都切换控制台代码页到 UTF-8，退出时不恢复；仅在共享控制台且标准输入/输出都是真实交互控制台句柄时临时切换并退出恢复，共享控制台的管道/重定向不改；标准流只做字节转发，不增删 BOM。机器相关的 `extra_path` 只写本机 wrapper `.conf`，不写共享仓库或 Windows 用户/系统 PATH。
 
 ## 新增条目
 

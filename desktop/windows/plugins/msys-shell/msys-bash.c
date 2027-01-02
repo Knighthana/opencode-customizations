@@ -1,15 +1,16 @@
 /*
  * msys-bash: native Windows wrapper configured as OpenCode's `shell`.
  *
- * Reads <exe-name>.conf next to itself (bash=..., msystem=...), prepares the
- * MSYS2 environment and starts the real bash with the caller's arguments.
- * Only depends on Windows system DLLs.
+ * Reads <exe-name>.conf next to itself (bash=..., msystem=..., optional
+ * repeatable extra_path=...), prepares the MSYS2 environment and starts the
+ * real bash with the caller's arguments. Only depends on Windows system DLLs.
  *
  * PATH contract (shared with msys-bash.cs):
  *   - strip surrounding whitespace and quotes from each entry;
  *   - convert Windows drive/UNC paths to MSYS POSIX paths;
  *   - unwrap \\?\ and \\?\UNC\ extended prefixes;
- *   - prepend the toolchain directories and drop case-insensitive duplicates.
+ *   - order: toolchain dirs, configured extra_path entries, inherited PATH;
+ *   - drop case-insensitive duplicates.
  *
  * Reserved query: `msys-bash.exe --msys-bash-info` prints version before
  * reading config; it never launches bash or probes compatibility by running
@@ -27,7 +28,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
-#define MSYS_BASH_VERSION "1.0.1"
+#define MSYS_BASH_VERSION "1.1.0"
 
 static BOOL WINAPI CtrlHandler(DWORD ctrlType)
 {
@@ -97,7 +98,37 @@ static wchar_t *GetConfPath(void)
     return DupW(exePath);
 }
 
-static int ReadConfig(const wchar_t *confPath, wchar_t **bashOut, wchar_t **msystemOut)
+typedef struct {
+    wchar_t **items;
+    size_t count;
+    size_t capacity;
+} SegmentList;
+
+static void FreeSegments(SegmentList *segments)
+{
+    for (size_t i = 0; i < segments->count; i++) free(segments->items[i]);
+    free(segments->items);
+    segments->items = NULL;
+    segments->count = 0;
+    segments->capacity = 0;
+}
+
+static int AppendSegment(SegmentList *segments, const wchar_t *value)
+{
+    if (segments->count == segments->capacity) {
+        size_t next = segments->capacity ? segments->capacity * 2 : 4;
+        wchar_t **grown = (wchar_t **)realloc(segments->items, next * sizeof(wchar_t *));
+        if (!grown) return 0;
+        segments->items = grown;
+        segments->capacity = next;
+    }
+    wchar_t *copy = DupW(value);
+    if (!copy) return 0;
+    segments->items[segments->count++] = copy;
+    return 1;
+}
+
+static int ReadConfig(const wchar_t *confPath, wchar_t **bashOut, wchar_t **msystemOut, SegmentList *extraPathsOut)
 {
     HANDLE file = CreateFileW(confPath, GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -137,6 +168,7 @@ static int ReadConfig(const wchar_t *confPath, wchar_t **bashOut, wchar_t **msys
     text[wideLen] = L'\0';
     free(bytes);
 
+    int parsed = 1;
     wchar_t *line = text;
     while (line && *line) {
         wchar_t *next = wcschr(line, L'\n');
@@ -158,6 +190,9 @@ static int ReadConfig(const wchar_t *confPath, wchar_t **bashOut, wchar_t **msys
                                 *msystemOut = upper;
                             }
                         }
+                        else if (_wcsicmp(key, L"extra_path") == 0 && *value) {
+                            if (!AppendSegment(extraPathsOut, value)) parsed = 0;
+                        }
                     }
                     free(key);
                     free(value);
@@ -168,7 +203,7 @@ static int ReadConfig(const wchar_t *confPath, wchar_t **bashOut, wchar_t **msys
         line = next ? next + 1 : NULL;
     }
     free(text);
-    return (*bashOut != NULL && *msystemOut != NULL);
+    return (parsed && *bashOut != NULL && *msystemOut != NULL);
 }
 
 static const wchar_t *MsystemPrefix(const wchar_t *msystem)
@@ -208,21 +243,6 @@ static int BufferAppendN(WideBuffer *buffer, const wchar_t *text, size_t length)
 static int BufferAppend(WideBuffer *buffer, const wchar_t *text)
 {
     return BufferAppendN(buffer, text, wcslen(text));
-}
-
-typedef struct {
-    wchar_t **items;
-    size_t count;
-    size_t capacity;
-} SegmentList;
-
-static void FreeSegments(SegmentList *segments)
-{
-    for (size_t i = 0; i < segments->count; i++) free(segments->items[i]);
-    free(segments->items);
-    segments->items = NULL;
-    segments->count = 0;
-    segments->capacity = 0;
 }
 
 static int AppendPathUnique(WideBuffer *buffer, SegmentList *seen, const wchar_t *entry)
@@ -310,7 +330,7 @@ static wchar_t *ConvertWindowsPathToMsys(const wchar_t *entry, size_t length)
     return result;
 }
 
-static wchar_t *BuildPath(const wchar_t *prefix)
+static wchar_t *BuildPath(const wchar_t *prefix, const SegmentList *extraPaths)
 {
     WideBuffer buffer = { NULL, 0, 0 };
     SegmentList seen = { NULL, 0, 0 };
@@ -330,6 +350,29 @@ static wchar_t *BuildPath(const wchar_t *prefix)
         free(buffer.data);
         FreeSegments(&seen);
         return NULL;
+    }
+
+    if (extraPaths) {
+        for (size_t i = 0; i < extraPaths->count; i++) {
+            wchar_t *converted = ConvertWindowsPathToMsys(extraPaths->items[i], wcslen(extraPaths->items[i]));
+            if (!converted) {
+                free(buffer.data);
+                FreeSegments(&seen);
+                return NULL;
+            }
+            if (*converted) {
+                int ok = AppendPathUnique(&buffer, &seen, converted);
+                free(converted);
+                if (!ok) {
+                    free(buffer.data);
+                    FreeSegments(&seen);
+                    return NULL;
+                }
+            }
+            else {
+                free(converted);
+            }
+        }
     }
 
     DWORD needed = GetEnvironmentVariableW(L"PATH", NULL, 0);
@@ -427,6 +470,13 @@ static int IsConsoleHandle(DWORD which)
     return GetConsoleMode(handle, &mode) != 0;
 }
 
+static int IsExclusiveConsole(void)
+{
+    DWORD pids[2] = { 0, 0 };
+    DWORD count = GetConsoleProcessList(pids, 2);
+    return count == 1 && pids[0] == GetCurrentProcessId();
+}
+
 static HANDLE DuplicateStd(DWORD which)
 {
     HANDLE source = GetStdHandle(which);
@@ -457,10 +507,12 @@ int wmain(int argc, wchar_t **argv)
     }
     wchar_t *bashPath = NULL;
     wchar_t *msystem = NULL;
-    if (!ReadConfig(confPath, &bashPath, &msystem)) {
+    SegmentList extraPaths = { NULL, 0, 0 };
+    if (!ReadConfig(confPath, &bashPath, &msystem, &extraPaths)) {
         wchar_t message[32768];
         _snwprintf(message, 32767, L"[msys-bash] missing or invalid config: %ls\n", confPath);
         WriteErrW(message);
+        FreeSegments(&extraPaths);
         free(confPath);
         return 1;
     }
@@ -471,12 +523,14 @@ int wmain(int argc, wchar_t **argv)
         wchar_t message[256];
         _snwprintf(message, 255, L"[msys-bash] unsupported MSYSTEM: %ls\n", msystem);
         WriteErrW(message);
+        FreeSegments(&extraPaths);
         free(bashPath);
         free(msystem);
         return 1;
     }
 
-    wchar_t *path = BuildPath(prefix);
+    wchar_t *path = BuildPath(prefix, &extraPaths);
+    FreeSegments(&extraPaths);
     if (!path) {
         WriteErrW(L"[msys-bash] could not build PATH\n");
         free(bashPath);
@@ -527,14 +581,18 @@ int wmain(int argc, wchar_t **argv)
     UINT previousOutputCp = 0;
     BOOL changedInputCp = FALSE;
     BOOL changedOutputCp = FALSE;
-    if (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE)) {
-        previousOutputCp = GetConsoleOutputCP();
-        if (previousOutputCp != 0 && previousOutputCp != CP_UTF8) {
-            changedOutputCp = SetConsoleOutputCP(CP_UTF8) != 0;
-        }
-        previousInputCp = GetConsoleCP();
-        if (previousInputCp != 0 && previousInputCp != CP_UTF8) {
-            changedInputCp = SetConsoleCP(CP_UTF8) != 0;
+    BOOL exclusiveConsole = FALSE;
+    if (GetConsoleOutputCP() != 0 || GetConsoleCP() != 0) {
+        exclusiveConsole = IsExclusiveConsole();
+        if (exclusiveConsole || (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE))) {
+            previousOutputCp = GetConsoleOutputCP();
+            if (previousOutputCp != 0 && previousOutputCp != CP_UTF8) {
+                changedOutputCp = SetConsoleOutputCP(CP_UTF8) != 0;
+            }
+            previousInputCp = GetConsoleCP();
+            if (previousInputCp != 0 && previousInputCp != CP_UTF8) {
+                changedInputCp = SetConsoleCP(CP_UTF8) != 0;
+            }
         }
     }
 
@@ -548,8 +606,8 @@ int wmain(int argc, wchar_t **argv)
         wchar_t message[32768];
         _snwprintf(message, 32767, L"[msys-bash] could not start %ls (Win32 error %lu)\n", bashPath, (unsigned long)startError);
         WriteErrW(message);
-        if (changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
-        if (changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
+        if (!exclusiveConsole && changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
+        if (!exclusiveConsole && changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
         free(bashPath);
         return 1;
     }
@@ -559,8 +617,8 @@ int wmain(int argc, wchar_t **argv)
     DWORD exitCode = 1;
     GetExitCodeProcess(pi.hProcess, &exitCode);
     CloseHandle(pi.hProcess);
-    if (changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
-    if (changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
+    if (!exclusiveConsole && changedOutputCp && GetConsoleOutputCP() == CP_UTF8) SetConsoleOutputCP(previousOutputCp);
+    if (!exclusiveConsole && changedInputCp && GetConsoleCP() == CP_UTF8) SetConsoleCP(previousInputCp);
     free(bashPath);
     return (int)exitCode;
 }

@@ -40,6 +40,13 @@
 .PARAMETER ShellDiscoveryFile
     Optional file with the JSON output of /api/config/shell; avoids calling
     the CLI (useful offline and in tests).
+
+.PARAMETER ExtraPath
+    Additional directories placed in the wrapper shell's PATH after the
+    MSYS2 toolchain directories and before the inherited Windows PATH.
+    Stored as repeatable `extra_path=` lines in the wrapper .conf. Omit to
+    preserve existing extra_path lines from the current wrapper config; pass
+    an empty array to clear them. Does not modify Windows user/system PATH.
 #>
 [CmdletBinding()]
 param(
@@ -54,7 +61,8 @@ param(
     [string]$Compiler,
     [string]$CscPath,
     [switch]$AllowDotNetFallback,
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [string[]]$ExtraPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -184,6 +192,42 @@ This installer only edits opencode.json and cannot safely rewrite opencode.jsonc
 without losing comments/formatting. Move the settings into opencode.json and
 rerun, or merge by hand.
 "@
+}
+
+function Read-ConfExtraPaths([string]$Path) {
+    $items = New-Object System.Collections.Generic.List[string]
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @() }
+    try {
+        foreach ($rawLine in ((Read-Utf8Text $Path) -split "`r?`n")) {
+            $line = $rawLine.Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            $eq = $line.IndexOf('=')
+            if ($eq -le 0) { continue }
+            $key = $line.Substring(0, $eq).Trim()
+            if ($key -ieq 'extra_path') {
+                $value = $line.Substring($eq + 1).Trim()
+                if ($value) { $items.Add($value) }
+            }
+        }
+    }
+    catch {}
+    return @($items)
+}
+
+function Normalize-ExtraPathList([string[]]$Values) {
+    $items = New-Object System.Collections.Generic.List[string]
+    $seen = @{}
+    foreach ($item in @($Values)) {
+        if ($null -eq $item) { continue }
+        $value = ([string]$item).Trim()
+        if (-not $value) { continue }
+        if ($value -match '[\r\n]') { throw 'Invalid -ExtraPath value: newline characters are not allowed.' }
+        $key = $value.ToLowerInvariant()
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $items.Add($value)
+    }
+    return @($items)
 }
 
 function Write-TextAtomic([string]$Path, [string]$Text) {
@@ -511,6 +555,24 @@ if ($configExisted) {
 }
 $removedConfigEntries = @(Remove-LegacyPluginEntries $config)
 
+$extraPathProvided = $PSBoundParameters.ContainsKey('ExtraPath')
+if ($extraPathProvided) {
+    $extraPaths = @(Normalize-ExtraPathList $ExtraPath)
+}
+else {
+    $previousConfPath = $null
+    if ($config.Contains('shell') -and $config['shell']) {
+        try {
+            $candidateConf = [IO.Path]::ChangeExtension([string]$config['shell'], '.conf')
+            if ($candidateConf -and (Test-Path -LiteralPath $candidateConf -PathType Leaf)) {
+                $previousConfPath = $candidateConf
+            }
+        }
+        catch {}
+    }
+    $extraPaths = @(Normalize-ExtraPathList @(Read-ConfExtraPaths $previousConfPath))
+}
+
 $desktopDiscovery = @{}
 $cli = Resolve-Cli
 Add-DesktopShellCandidates $desktopDiscovery $cli $ShellDiscoveryFile
@@ -598,7 +660,9 @@ else {
 if ($plan.TempDir -and (Test-Path -LiteralPath $plan.TempDir)) {
     Remove-Item -LiteralPath $plan.TempDir -Recurse -Force -ErrorAction SilentlyContinue
 }
-Write-TextAtomic $confPath ("bash=$bash`nmsystem=$msystemValue`n")
+$confLines = @("bash=$bash", "msystem=$msystemValue")
+foreach ($extra in @($extraPaths)) { $confLines += "extra_path=$extra" }
+Write-TextAtomic $confPath (($confLines -join "`n") + "`n")
 
 # Simple leftover cleanup (no migration framework): old wrapper files, old
 # state file, and obvious old service-env variables are removed when found.
@@ -641,6 +705,7 @@ $logData = [ordered]@{
     previousShell         = $previousShell
     bash                  = $bash
     msystem               = $msystemValue
+    extraPaths            = @($extraPaths)
     removedLegacyPlugins  = @($removedLegacyAll)
     legacyStateRemoved    = $legacyStateRemoved
     legacyServiceEnvRemoved = @($legacyServiceEnvRemoved)
@@ -669,6 +734,9 @@ finally {
 Write-Host "msys-shell: installed."
 Write-Host "  bash   : $bash"
 Write-Host "  MSYSTEM: $msystemValue"
+if (@($extraPaths).Count -gt 0) {
+    Write-Host ("  extra PATH: {0}" -f (@($extraPaths) -join '; '))
+}
 Write-Host "  shell  : $wrapperPath"
 Write-Host ("  wrapper: {0} (version={1}, {2})" -f $plan.Mode, $plan.Version, $plan.Arch)
 if ($plan.Mode -like 'compiled-*') {

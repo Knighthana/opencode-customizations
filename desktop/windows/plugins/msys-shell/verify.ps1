@@ -244,6 +244,15 @@ if ($wrapperOk) {
         } catch { $versionOk = $false }
     }
     Add-Check 'Wrapper reports compatible version' ($infoProbe.Code -eq 0 -and $versionOk) ("version=$actualVersion expected major=$($expectedVersion.Split('.')[0]) version>=$expectedVersion")
+
+    $pwshProbe = Invoke-WrapperProbe $wrapper @('-c', 'command -v pwsh')
+    if ($pwshProbe.Code -ne 0 -or -not $pwshProbe.Out.Trim()) {
+        Write-Host ''
+        Write-Host 'WARN  pwsh (PowerShell 7) is not visible in the wrapper shell PATH.'
+        Write-Host '      Add its install directory with install.ps1 -ExtraPath "<dir>" or an extra_path= line'
+        Write-Host '      in the wrapper .conf, or add that directory to the Windows user PATH.'
+        Write-Host '      powershell.exe still resolves to Windows PowerShell 5.1.'
+    }
 }
 
 if ($Deep -and $wrapperOk) {

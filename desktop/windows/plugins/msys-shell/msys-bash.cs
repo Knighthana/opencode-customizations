@@ -15,6 +15,7 @@
 // Reads msys-bash-<hash>.conf next to the executable:
 //   bash=<path to msys2 usr/bin/bash.exe>
 //   msystem=UCRT64
+//   extra_path=<path>   (optional, repeatable)
 // `--msys-bash-info` prints the SemVer contract without reading config.
 
 using System;
@@ -25,7 +26,7 @@ using System.Text;
 
 internal static class MsysBashWrapper
 {
-    private const string WrapperVersion = "1.0.1";
+    private const string WrapperVersion = "1.1.0";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO
@@ -122,6 +123,12 @@ internal static class MsysBashWrapper
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetConsoleOutputCP(uint wCodePageID);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetConsoleProcessList(uint[] lpdwProcessList, uint dwProcessCount);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint GetCurrentProcessId();
+
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--msys-bash-info")
@@ -140,6 +147,7 @@ internal static class MsysBashWrapper
         string configPath = Path.ChangeExtension(exePath, ".conf");
         string bashPath = null;
         string msystem = null;
+        List<string> extraPaths = new List<string>();
         try
         {
             if (!File.Exists(configPath))
@@ -157,6 +165,7 @@ internal static class MsysBashWrapper
                 string value = line.Substring(eq + 1).Trim();
                 if (key == "bash") bashPath = value;
                 else if (key == "msystem") msystem = value.ToUpperInvariant();
+                else if (key == "extra_path" && value.Length > 0) extraPaths.Add(value);
             }
         }
         catch (Exception ex)
@@ -179,12 +188,17 @@ internal static class MsysBashWrapper
         AppendPath(pathBuilder, seen, "/usr/bin");
         AppendPath(pathBuilder, seen, "/bin");
 
+        foreach (string rawExtra in extraPaths)
+        {
+            string extra = NormalizePathEntry(rawExtra);
+            if (extra.Length == 0) continue;
+            AppendPath(pathBuilder, seen, WindowsPathToMsys(extra));
+        }
+
         string inheritedPath = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string rawEntry in inheritedPath.Split(';'))
         {
-            string entry = rawEntry.Trim();
-            while (entry.Length > 0 && entry[0] == '"') entry = entry.Substring(1).TrimStart();
-            while (entry.Length > 0 && entry[entry.Length - 1] == '"') entry = entry.Substring(0, entry.Length - 1).TrimEnd();
+            string entry = NormalizePathEntry(rawEntry);
             if (entry.Length == 0) continue;
             AppendPath(pathBuilder, seen, WindowsPathToMsys(entry));
         }
@@ -221,17 +235,24 @@ internal static class MsysBashWrapper
         uint previousOutputCp = 0;
         bool changedInputCp = false;
         bool changedOutputCp = false;
-        if (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE))
+        bool exclusiveConsole = false;
+        if (GetConsoleOutputCP() != 0 || GetConsoleCP() != 0)
         {
-            previousOutputCp = GetConsoleOutputCP();
-            if (previousOutputCp != 0 && previousOutputCp != 65001)
+            uint[] consolePids = new uint[2];
+            uint consoleCount = GetConsoleProcessList(consolePids, 2);
+            exclusiveConsole = consoleCount == 1 && consolePids[0] == GetCurrentProcessId();
+            if (exclusiveConsole || (IsConsoleHandle(STD_INPUT_HANDLE) && IsConsoleHandle(STD_OUTPUT_HANDLE)))
             {
-                changedOutputCp = SetConsoleOutputCP(65001);
-            }
-            previousInputCp = GetConsoleCP();
-            if (previousInputCp != 0 && previousInputCp != 65001)
-            {
-                changedInputCp = SetConsoleCP(65001);
+                previousOutputCp = GetConsoleOutputCP();
+                if (previousOutputCp != 0 && previousOutputCp != 65001)
+                {
+                    changedOutputCp = SetConsoleOutputCP(65001);
+                }
+                previousInputCp = GetConsoleCP();
+                if (previousInputCp != 0 && previousInputCp != 65001)
+                {
+                    changedInputCp = SetConsoleCP(65001);
+                }
             }
         }
 
@@ -246,7 +267,7 @@ internal static class MsysBashWrapper
         if (!started)
         {
             Console.Error.WriteLine("[msys-bash] could not start " + bashPath + " (Win32 error " + startError + ")");
-            RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp);
+            RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp, exclusiveConsole);
             return 1;
         }
 
@@ -255,7 +276,7 @@ internal static class MsysBashWrapper
         uint exitCode;
         if (!GetExitCodeProcess(pi.hProcess, out exitCode)) exitCode = 1;
         CloseHandle(pi.hProcess);
-        RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp);
+        RestoreConsoleCodePages(previousInputCp, previousOutputCp, changedInputCp, changedOutputCp, exclusiveConsole);
         return unchecked((int)exitCode);
     }
 
@@ -276,10 +297,19 @@ internal static class MsysBashWrapper
         }
     }
 
-    private static void RestoreConsoleCodePages(uint previousInputCp, uint previousOutputCp, bool changedInputCp, bool changedOutputCp)
+    private static void RestoreConsoleCodePages(uint previousInputCp, uint previousOutputCp, bool changedInputCp, bool changedOutputCp, bool exclusiveConsole)
     {
+        if (exclusiveConsole) return;
         if (changedOutputCp && GetConsoleOutputCP() == 65001) SetConsoleOutputCP(previousOutputCp);
         if (changedInputCp && GetConsoleCP() == 65001) SetConsoleCP(previousInputCp);
+    }
+
+    private static string NormalizePathEntry(string raw)
+    {
+        string entry = (raw ?? "").Trim();
+        while (entry.Length > 0 && entry[0] == '"') entry = entry.Substring(1).TrimStart();
+        while (entry.Length > 0 && entry[entry.Length - 1] == '"') entry = entry.Substring(0, entry.Length - 1).TrimEnd();
+        return entry;
     }
 
     private static bool DuplicateStdHandle(int which, out IntPtr duplicate)

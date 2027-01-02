@@ -120,6 +120,168 @@ function Test-ConfigHasLegacyPlugin([object]$Config) {
     return $false
 }
 
+$privateConsoleSource = @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public sealed class MsysShellPrivateConsoleResult
+{
+    public int ExitCode;
+    public byte[] StandardOutput;
+    public byte[] StandardError;
+}
+
+public static class MsysShellPrivateConsole
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO
+    {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SECURITY_ATTRIBUTES
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool bInheritHandle;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CreateProcessW(
+        string lpApplicationName,
+        StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes,
+        IntPtr lpThreadAttributes,
+        bool bInheritHandles,
+        uint dwCreationFlags,
+        IntPtr lpEnvironment,
+        string lpCurrentDirectory,
+        ref STARTUPINFO lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        ref SECURITY_ATTRIBUTES lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern uint GetConsoleOutputCP();
+
+    private static IntPtr OpenInheritable(string path, uint access, uint disposition)
+    {
+        SECURITY_ATTRIBUTES sa = new SECURITY_ATTRIBUTES();
+        sa.nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES));
+        sa.bInheritHandle = true;
+        IntPtr handle = CreateFileW(path, access, 7, ref sa, disposition, 0x80, IntPtr.Zero);
+        if (handle == new IntPtr(-1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        return handle;
+    }
+
+    public static MsysShellPrivateConsoleResult Run(string commandLine)
+    {
+        string inFile = Path.GetTempFileName();
+        string outFile = Path.GetTempFileName();
+        string errFile = Path.GetTempFileName();
+        IntPtr hIn = IntPtr.Zero;
+        IntPtr hOut = IntPtr.Zero;
+        IntPtr hErr = IntPtr.Zero;
+        try
+        {
+            hIn = OpenInheritable(inFile, 0x80000000, 3);
+            hOut = OpenInheritable(outFile, 0x40000000, 2);
+            hErr = OpenInheritable(errFile, 0x40000000, 2);
+            STARTUPINFO si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            si.dwFlags = 0x00000100 | 0x00000001;
+            si.wShowWindow = 0;
+            si.hStdInput = hIn;
+            si.hStdOutput = hOut;
+            si.hStdError = hErr;
+            PROCESS_INFORMATION pi;
+            StringBuilder cmd = new StringBuilder(commandLine);
+            bool ok = CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x00000010,
+                IntPtr.Zero, null, ref si, out pi);
+            if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error());
+            WaitForSingleObject(pi.hProcess, 0xFFFFFFFF);
+            uint code = 1;
+            if (!GetExitCodeProcess(pi.hProcess, out code)) code = 1;
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            CloseHandle(hIn); hIn = IntPtr.Zero;
+            CloseHandle(hOut); hOut = IntPtr.Zero;
+            CloseHandle(hErr); hErr = IntPtr.Zero;
+            MsysShellPrivateConsoleResult result = new MsysShellPrivateConsoleResult();
+            result.ExitCode = unchecked((int)code);
+            result.StandardOutput = File.ReadAllBytes(outFile);
+            result.StandardError = File.ReadAllBytes(errFile);
+            return result;
+        }
+        finally
+        {
+            if (hIn != IntPtr.Zero) CloseHandle(hIn);
+            if (hOut != IntPtr.Zero) CloseHandle(hOut);
+            if (hErr != IntPtr.Zero) CloseHandle(hErr);
+            try { File.Delete(inFile); } catch {}
+            try { File.Delete(outFile); } catch {}
+            try { File.Delete(errFile); } catch {}
+        }
+    }
+}
+'@
+if (-not ('MsysShellPrivateConsole' -as [type])) {
+    Add-Type -TypeDefinition $privateConsoleSource -Language CSharp
+}
+
+function Invoke-PrivateConsoleChild([string]$File, [string[]]$Arguments) {
+    $commandLine = (ConvertTo-WindowsArgument $File) + ' ' + (Join-WindowsArguments $Arguments)
+    return [MsysShellPrivateConsole]::Run($commandLine)
+}
+
 function Invoke-Child([string]$File, [string[]]$Arguments, [hashtable]$EnvVars = @{}, [string]$InputText = $null, [string]$WorkingDirectory = '') {
     $argLine = Join-WindowsArguments $Arguments
     $inputFile = $null
@@ -217,15 +379,36 @@ function New-FakeWrapperExe([string]$Path, [string]$InfoText) {
     }
 }
 
-function Test-PathParsing([string]$Wrapper, [string]$Label) {
+function Test-PathParsing([string]$Wrapper, [string]$Label, [string[]]$ExtraPathEntries = @()) {
     $rawPath = '"C:\Windows\System32";"C:\Program Files\Common Files";C:\Windows;"c:\windows";\\?\C:\Windows\System32'
     $probe = Invoke-Child $Wrapper @('-c', 'printf "%s\n" "$PATH"; command -v cmd.exe') @{ PATH = $rawPath }
     $lines = @($probe.Out -split "`r?`n")
     $pathLine = if ($lines.Count -gt 0) { $lines[0] } else { '' }
     $cmdLine = if ($lines.Count -gt 1) { $lines[1] } else { '' }
-    $expected = '/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:/c/Windows/System32:/c/Program Files/Common Files:/c/Windows'
+    $extraPrefix = ''
+    foreach ($extra in @($ExtraPathEntries)) { $extraPrefix += $extra + ':' }
+    $expected = '/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:' + $extraPrefix + '/c/Windows/System32:/c/Program Files/Common Files:/c/Windows'
     Check "${Label}: quoted/extended/duplicate PATH entries are normalized" ($probe.Code -eq 0 -and $pathLine -ieq $expected) $pathLine
     Check "${Label}: quoted PATH still resolves cmd.exe" ($cmdLine -match '(?i)/c/Windows/System32/cmd\.exe$') $cmdLine
+}
+
+function Test-PrivateConsoleBehavior([string]$Wrapper, [string]$Label) {
+    $psInline = '[Console]::OutputEncoding.CodePage; Write-Output (([string][char]0x4E2D) + [string][char]0x6587 + [string][char]0x6D4B + [string][char]0x8BD5 + '' '' + [string][char]0x2713)'
+    $bashCommand = 'cmd.exe //c chcp; powershell.exe -NoProfile -Command "' + $psInline + '"'
+    $result = Invoke-PrivateConsoleChild $Wrapper @('-c', $bashCommand)
+    $out = $script:Utf8NoBom.GetString($result.StandardOutput)
+    $err = $script:Utf8NoBom.GetString($result.StandardError)
+    $expectedText = ([string][char]0x4E2D) + ([string][char]0x6587) + ([string][char]0x6D4B) + ([string][char]0x8BD5) + ' ' + ([string][char]0x2713)
+    $ok = $result.ExitCode -eq 0 -and $out -match '(?m)^65001\r?$' -and $out.Contains($expectedText)
+    Check "${Label}: private-console piped output uses UTF-8 code page" $ok ("exit=$($result.ExitCode) out=$($out.Trim()) err=$($err.Trim())")
+}
+
+function Test-SharedConsolePipeBehavior([string]$Wrapper, [string]$Label) {
+    $hostCp = [MsysShellPrivateConsole]::GetConsoleOutputCP()
+    if ($hostCp -eq 0 -or $hostCp -eq 65001) { return }
+    $probe = Invoke-Child $Wrapper @('-c', 'cmd.exe //c chcp')
+    $ok = $probe.Code -eq 0 -and $probe.Out -match ([string]$hostCp) -and -not ($probe.Out -match '65001')
+    Check "${Label}: shared-console pipe leaves console code page unchanged" $ok ("host=$hostCp out=$($probe.Out)")
 }
 
 function Test-WrapperBehavior([string]$Wrapper, [string]$Label) {
@@ -345,6 +528,8 @@ try {
     Check 'installed wrapper hash matches log' ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash.ToLowerInvariant() -eq [string]$log['wrapperSha256'])
     Test-WrapperBehavior $wrapper 'main install'
     Test-PathParsing $wrapper 'installed wrapper'
+    Test-PrivateConsoleBehavior $wrapper 'main install'
+    Test-SharedConsolePipeBehavior $wrapper 'main install'
 
     # 2. Reinstall keeps the original backup and previous-shell record; the
     #    up-to-date installed wrapper (same major, version >= required) is reused without rebuilding.
@@ -407,6 +592,52 @@ try {
     $noBackupError = $null
     try { & $install -ConfigDir $noBackupReinstallDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null } catch { $noBackupError = $_ }
     Check 'reinstall fails before changes when logged backup is missing' ($null -ne $noBackupError -and (Read-Utf8Text (Join-Path $noBackupReinstallDir 'opencode.json')) -ceq $beforeNoBackup)
+
+    # 3e. User-configured extra_path entries live in the wrapper .conf only;
+    #     reinstall preserves them, explicit -ExtraPath replaces, empty clears.
+    $extraDir = Join-Path $root 'extra-tools'
+    New-Item -ItemType Directory -Force -Path $extraDir | Out-Null
+    [IO.File]::Copy((Join-Path $env:SystemRoot 'System32\where.exe'), (Join-Path $extraDir 'extra-tool.exe'), $true)
+    $extraDirMsys = ConvertTo-MsysPath $extraDir
+    $extraDir2 = '/msys/extra path'
+    $extraConfigDir = Join-Path $root 'config-extra-path'
+    & $install -ConfigDir $extraConfigDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -ExtraPath @($extraDir, $extraDir2) @compileParams | Out-Null
+    $extraConfig = Read-ConfigFrom $extraConfigDir
+    $extraWrapper = [string]$extraConfig['shell']
+    $extraConf = [IO.Path]::ChangeExtension($extraWrapper, '.conf')
+    $extraConfText = Read-Utf8Text $extraConf
+    $extraLog = Get-Log $extraConfigDir
+    Check 'installer writes extra_path conf lines' ($extraConfText -match ('(?m)^extra_path=' + [regex]::Escape($extraDir) + '\r?$') -and $extraConfText -match '(?m)^extra_path=/msys/extra path\r?$')
+    Check 'install log records extra paths' (@($extraLog['extraPaths']).Count -eq 2 -and @($extraLog['extraPaths'])[0] -eq $extraDir -and @($extraLog['extraPaths'])[1] -eq $extraDir2)
+    $extraProbe = Invoke-Child $extraWrapper @('-c', 'printf "%s\n" "$PATH"; command -v extra-tool')
+    $extraLines = @($extraProbe.Out -split "`r?`n")
+    $extraPathLine = if ($extraLines.Count -gt 0) { $extraLines[0] } else { '' }
+    $extraToolLine = if ($extraLines.Count -gt 1) { $extraLines[1] } else { '' }
+    Check 'wrapper extra_path entries precede inherited PATH' ($extraProbe.Code -eq 0 -and $extraPathLine.StartsWith('/ucrt64/bin:/usr/local/bin:/usr/bin:/bin:' + $extraDirMsys + ':/msys/extra path:')) $extraPathLine
+    Check 'wrapper resolves tool from extra_path' ($extraToolLine -imatch ('^' + [regex]::Escape($extraDirMsys + '/extra-tool') + '(\.exe)?$')) $extraToolLine
+
+    & $install -ConfigDir $extraConfigDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery | Out-Null
+    $extraConfAfter = Read-Utf8Text ([IO.Path]::ChangeExtension([string](Read-ConfigFrom $extraConfigDir)['shell'], '.conf'))
+    $extraLogAfter = Get-Log $extraConfigDir
+    Check 'reinstall preserves extra_path entries' ($extraConfAfter -match [regex]::Escape($extraDir) -and $extraConfAfter -match '(?m)^extra_path=/msys/extra path\r?$' -and @($extraLogAfter['extraPaths']).Count -eq 2)
+
+    & $install -ConfigDir $extraConfigDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -ExtraPath @($extraDir2) | Out-Null
+    $extraConfReplaced = Read-Utf8Text ([IO.Path]::ChangeExtension([string](Read-ConfigFrom $extraConfigDir)['shell'], '.conf'))
+    Check 'explicit -ExtraPath replaces existing entries' (-not ($extraConfReplaced -match [regex]::Escape($extraDir)) -and $extraConfReplaced -match '(?m)^extra_path=/msys/extra path\r?$')
+
+    & $install -ConfigDir $extraConfigDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -ExtraPath @() | Out-Null
+    $extraConfCleared = Read-Utf8Text ([IO.Path]::ChangeExtension([string](Read-ConfigFrom $extraConfigDir)['shell'], '.conf'))
+    Check 'empty -ExtraPath clears extra_path entries' (-not ($extraConfCleared -match '(?m)^extra_path='))
+
+    $badExtraDir = Join-Path $root 'config-extra-bad'
+    Write-ConfigTo $badExtraDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; model = 'keep' })
+    $badExtraBefore = Read-Utf8Text (Join-Path $badExtraDir 'opencode.json')
+    $badExtraError = $null
+    try {
+        & $install -ConfigDir $badExtraDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -ExtraPath @("bad`npath") @compileParams | Out-Null
+    }
+    catch { $badExtraError = $_ }
+    Check 'newline in -ExtraPath fails before changes' ($null -ne $badExtraError -and (Read-Utf8Text (Join-Path $badExtraDir 'opencode.json')) -ceq $badExtraBefore -and -not (Test-Path -LiteralPath (Join-Path $badExtraDir 'msys-shell')))
 
     # 4. Fresh config (did not exist): uninstall removes it.
     $freshDir = Join-Path $root 'config-fresh'
@@ -508,13 +739,16 @@ try {
     if (Test-Path -LiteralPath $csc -PathType Leaf) {
         $dotnetDir = Join-Path $root 'config-dotnet'
         Write-ConfigTo $dotnetDir ([ordered]@{ '$schema' = 'https://opencode.ai/config.json'; model = 'dotnet' })
-        & $install -ConfigDir $dotnetDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -Compiler 'csc' | Out-Null
+        & $install -ConfigDir $dotnetDir -BashPath $realBash -ShellDiscoveryFile $emptyDiscovery -Rebuild -Compiler 'csc' -ExtraPath @($extraDir) | Out-Null
         $dotnetLog = Get-Log $dotnetDir
         $dotnetShell = [string](Read-ConfigFrom $dotnetDir)['shell']
         Check 'csc fallback compiles AnyCPU wrapper' ($dotnetLog['wrapperMode'] -eq 'compiled-dotnet' -and $dotnetLog['wrapperArch'] -eq 'anycpu' -and $dotnetLog['wrapperSource'] -eq 'msys-bash.cs' -and $dotnetLog['wrapperCompiler'] -match 'csc' -and (Test-Path -LiteralPath $dotnetShell -PathType Leaf))
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pluginDir 'verify.ps1') -ConfigDir $dotnetDir | Out-Null
         Check 'verify passes on csc AnyCPU wrapper' ($LASTEXITCODE -eq 0)
-        Test-PathParsing $dotnetShell 'dotnet AnyCPU wrapper'
+        Test-PathParsing $dotnetShell 'dotnet AnyCPU wrapper' @($extraDirMsys)
+        $dotnetExtra = Invoke-Child $dotnetShell @('-c', 'command -v extra-tool')
+        Check 'dotnet AnyCPU wrapper resolves extra_path' ($dotnetExtra.Code -eq 0 -and $dotnetExtra.Out.Trim() -imatch ('^' + [regex]::Escape($extraDirMsys + '/extra-tool') + '(\.exe)?$')) $dotnetExtra.Out
+        Test-PrivateConsoleBehavior $dotnetShell 'dotnet AnyCPU wrapper'
         $dotnetEnv = Invoke-Child $dotnetShell @('-c', 'printf "%s\n" "${PYTHONUTF8:-unset}"; printf "%s\n" "${PYTHONIOENCODING:-unset}"; printf "%s\n" "${LANG:-unset}"')
         $dotnetEnvLines = @($dotnetEnv.Out -split "`r?`n")
         Check 'dotnet AnyCPU wrapper sets UTF-8 environment defaults' ($dotnetEnv.Code -eq 0 -and $dotnetEnvLines.Count -ge 3 -and $dotnetEnvLines[0] -ceq '1' -and $dotnetEnvLines[1] -ceq 'utf-8' -and $dotnetEnvLines[2] -ceq 'C.UTF-8') ($dotnetEnvLines -join ' / ')

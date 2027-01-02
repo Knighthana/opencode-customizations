@@ -1,5 +1,12 @@
 # Changelog
 
+## msys-shell — 2027-01-03
+
+- wrapper 版本升到 `1.1.0`：独占控制台（OpenCode agent shell 的私有隐藏 conhost）在管道/重定向 stdio 下也把控制台代码页切到 UTF-8，退出不恢复，修复管道内 PowerShell/`reg.exe`/`cmd` 的 CP936 乱码；共享控制台保持仅在双真实交互控制台句柄时临时切换并恢复，共享管道不改父控制台代码页。系统 ANSI 代码页、注册表和 PowerShell 5.1 自身的文件编码限制不变。
+- wrapper `.conf` 新增可重复的 `extra_path=`；安装器新增 `-ExtraPath`，只写入本机 wrapper 配置并放在 MSYS2 工具链目录之后、继承 PATH 之前，不修改 Windows 用户/系统 PATH；重装/升级默认保留已有 `extra_path`，显式传参替换，空数组清空。
+- `verify.ps1` 在 wrapper PATH 中找不到 `pwsh` 时输出非致命提醒；README 说明 `pwsh` 需可从 PATH 找到、安装器不猜路径，以及 PowerShell 7 与 5.1 的编码差异。
+- 验证：`tests/test.ps1` 86 通过，`verify.ps1` 全 PASS。
+
 ## msys-shell — 2027-01-02
 
 - 文档补充 C# / .NET 回退 wrapper 的性能警告：本机实测 wrapper 启动约慢 4 倍（约 40 ms 对 10 ms），短命令整体约慢一倍（每次调用约多 60 ms，约 118 ms 对 57 ms）；明确有互联网连接时应先通过 MSYS2 安装 gcc/clang，只有确实无法安装编译器时才回退，已安装的 C# 版本普通安装会直接复用，需用 `-Rebuild` 或 `-Compiler` 重编才能换回原生版本。
