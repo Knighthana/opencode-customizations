@@ -76,7 +76,8 @@
 - 安装不应修改 OpenCode 后台服务环境，也不得影响未选中本项的其他 shell。
 - 安装不应注册额外的模型工具，也不得向工具说明或模型上下文注入提示。
 - `install.ps1` 应接受有序的 `-BashPath` 候选列表、`-Msystem`、`-ExtraPath`、`-ConfigDir` 等参数，并在修改配置前完成可用性检查；无法安全合并 `opencode.jsonc`、候选全部无效或 `-ExtraPath` 含换行时须报错且不改动配置。
-- `-ExtraPath` 的目录应仅加入 wrapper 启动的 shell PATH（位于 MSYS2 工具链目录之后、继承的 Windows PATH 之前），不修改 Windows 用户或系统 PATH；省略该参数时重装/升级应保留当前 wrapper 配置中的 `extra_path` 条目，显式传参则替换，传空数组清空。
+- `-ExtraPath` 的目录应仅加入 wrapper 启动的 shell PATH（位于 MSYS2 工具链目录之后、继承的 Windows PATH 之前），不修改 Windows 用户或系统 PATH。
+- 省略 `-ExtraPath` 时，重装/升级应保留当前 wrapper 配置中的 `extra_path` 条目；显式传参则替换，传空数组清空。
 - 候选选择应逐项校验并跳过无效项，优先按用户给定顺序选取第一个有效项。
 - 用户显式候选列表全部无效时，安装应报错且不改配置，不静默改用自动发现结果。
 - 候选应规范化并按真实文件身份自相去重，再与 `/api/config/shell` 候选项按同一文件身份比较，同一可执行文件已被 Desktop 发现时不产生新的视觉重复项。
@@ -100,8 +101,9 @@
 - 文档应说明 Desktop 2.5.1（Electron）与 2.6.1+（Rune）均受支持，低版本上 agent shell 与命令插值通过 wrapper 使用 MSYS2，内置持久终端在 2.6.3+ 才跟随全局 `shell`，以及卸载会整文件恢复配置的限制。
 - 两套 wrapper 应一致处理带引号的 PATH 条目、`\\?\` 长路径前缀、可重复的 `extra_path` 配置项和大小写不敏感去重。
 - wrapper 应为子进程提供 UTF-8 默认环境（`PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、`LANG=C.UTF-8`），不覆盖调用方已显式设置的同名变量。
-- wrapper 应在独占控制台（进程列表仅有 wrapper 自身）时，无论标准流是否为真实控制台或管道，都把输入/输出代码页切换为 UTF-8；管道/重定向场景也须生效，退出时不向已结束的私有控制台恢复。共享控制台时仅在标准输入与标准输出均为真实控制台句柄时临时切换并在退出时恢复；共享控制台的管道或重定向场景不得修改控制台代码页。
-- `verify.ps1` 与 `tests/test.ps1` 应验证包装器设置的环境、参数转发、退出码、标准流、工作目录、私有控制台管道 UTF-8 输出和共享控制台管道不改代码页，且 stdin 不得带 BOM；`verify.ps1` 在 wrapper PATH 找不到 `pwsh` 时应给出非致命提醒。
+- wrapper 应在独占控制台（进程列表仅有 wrapper 自身）时，无论标准流是否为真实控制台或管道，都把输入/输出代码页切换为 UTF-8；管道/重定向场景也须生效，私有控制台退出时不恢复原代码页。共享控制台时仅在标准输入与标准输出均为真实控制台句柄时临时切换并在退出时恢复；共享控制台的管道或重定向场景不得修改控制台代码页。
+- `verify.ps1` 与 `tests/test.ps1` 应验证包装器设置的环境、参数转发、退出码、标准流、工作目录、私有控制台管道 UTF-8 输出和共享控制台管道不改代码页，且 stdin 不得带 BOM。
+- `verify.ps1` 在 wrapper PATH 找不到 `pwsh` 时应输出非致命提醒，不因此判定自检失败。
 - 文档应提醒 `pwsh` 必须能从 PATH 找到、安装器不猜路径也不改 Windows PATH，并说明 PowerShell 7 与 5.1 在控制台输出/文件写入上的编码差异。
 - `tests/test.ps1` 应验证后台任务存活、异常终止后的进程清理，以及安装、卸载、升级清理和 wrapper 复用/重编流程。
 - `verify.ps1` 应断言配置与备份中没有旧 `msys-shell` 插件条目、旧状态文件和旧服务环境残留。

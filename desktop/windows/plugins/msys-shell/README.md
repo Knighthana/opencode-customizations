@@ -32,7 +32,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -BashPath "D:\
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -ExtraPath "<PowerShell 7 安装目录>"
 ```
 
-省略 `-ExtraPath` 时，重装/升级会保留当前 wrapper 配置里已有的 `extra_path` 条目；显式传入则替换，传空数组清空。也可以直接编辑本机 wrapper 配置中的 `extra_path=<目录>`（可重复）；不要把本机安装目录写进共享仓库。
+省略 `-ExtraPath` 时，重装/升级会保留当前 wrapper 配置里已有的 `extra_path` 条目；显式传入则替换，传空数组清空。也可以直接编辑本机 wrapper 配置中的 `extra_path=<目录>`（可重复）。
 
 安装后运行 `opencode-cli.exe reload` 或重启 OpenCode Desktop，然后自检：
 
@@ -49,15 +49,11 @@ powershell -File .\desktop\windows\plugins\msys-shell\verify.ps1 -Deep
 echo "$BASH_VERSION"; type ls; type gcc
 ```
 
-shell 内默认以 UTF-8 输出：wrapper 在调用方未显式设置时补上 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` 和 `LANG=C.UTF-8`；这些变量只影响遵守它们的程序（Python/MSYS2 等）。wrapper 对标准输入/输出/错误只做字节转发，不增删 BOM。
+shell 内默认使用 UTF-8：Python、MSYS2 等遵守 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、`LANG=C.UTF-8` 的程序会按 UTF-8 工作，调用方显式设置的同名变量优先。
 
-控制台代码页按控制台所有权处理：
+在 OpenCode 的 agent shell（包括管道输出）和内置终端里，控制台程序默认使用 UTF-8 控制台代码页；如果与其他程序共享同一控制台且输出被重定向，则不会改动共享控制台代码页。wrapper 不改系统 ANSI 代码页、区域设置或注册表，也不修正 ACP/ANSI 老程序的编码行为（例如 `ipconfig.exe` 的适配器名）。
 
-- wrapper 独占的控制台（例如 OpenCode agent shell 的隐藏控制台，通过进程列表确认只有 wrapper 自身）在 wrapper 运行期间切到 UTF-8，管道/重定向场景同样生效，退出时交由控制台结束，不恢复给后台子进程；
-- 与其他进程共享的控制台只在标准输入和标准输出都是真实交互控制台时临时切到 UTF-8 并退出恢复；共享控制台的管道/重定向场景不修改控制台代码页；
-- 不修改系统 ANSI 代码页、区域设置或注册表，也不承诺修正 ACP/ANSI 老程序的编码行为（例如 `ipconfig.exe` 的适配器名）。
-
-PowerShell 注意：PowerShell 7 的默认文件写入是 UTF-8 无 BOM，但它的 stdout 在管道中仍受控制台代码页影响；独占控制台的场景下 wrapper 已处理。Windows PowerShell 5.1 的 `Set-Content` 默认 ANSI/GBK、`Out-File` 默认 UTF-16LE，无法由 wrapper 修正，建议优先使用 `pwsh` 并显式控制编码。
+PowerShell 注意：PowerShell 7 的默认文件写入是 UTF-8 无 BOM，但它的 stdout 在管道中仍受控制台代码页影响，在 OpenCode 的 agent shell 和内置终端里 wrapper 已处理。Windows PowerShell 5.1 的 `Set-Content` 默认 ANSI/GBK、`Out-File` 默认 UTF-16LE，无法由 wrapper 修正，建议优先使用 `pwsh` 并显式控制编码。
 
 在 `Settings` 的终端 Shell 菜单里改选其他 shell 会立即生效，本项不会把选择改回去。
 
