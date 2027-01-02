@@ -32,7 +32,7 @@ powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -BashPath "D:\
 powershell -File .\desktop\windows\plugins\msys-shell\install.ps1 -ExtraPath "<PowerShell 7 安装目录>"
 ```
 
-省略 `-ExtraPath` 时，重装/升级会保留当前 wrapper 配置里已有的 `extra_path` 条目；显式传入则替换，传空数组清空。也可以直接编辑本机 wrapper 配置中的 `extra_path=<目录>`（可重复）。
+省略 `-ExtraPath` 时，重装/升级会保留当前 wrapper 配置里已有的 `extra_path` 条目；显式传入则替换，传空数组清空。也可以直接编辑本机 wrapper 配置中的 `extra_path=<目录>`（可重复）。这些本机目录只应写入本机 wrapper 配置或通过安装参数传入，不要写进共享插件文件或默认配置。
 
 安装后运行 `opencode-cli.exe reload` 或重启 OpenCode Desktop，然后自检：
 
