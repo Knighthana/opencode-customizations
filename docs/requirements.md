@@ -95,7 +95,7 @@
 - .NET 回退应优先使用 64 位编译器、没有时使用 32 位编译器，并生成 AnyCPU IL wrapper 而非锁定 32 位。
 - 安装器应在备份和修改配置之前完成 wrapper 编译、架构检查、版本查询和一次最小运行探测；用户拒绝编译、无编译器、编译失败或探测失败时配置和配置目录保持原样。
 - 安装日志应记录 wrapper 来源（复用/编译器类型）、编译器及版本与 wrapper 版本。
-- 文档应说明 ARM64 的 MSYS2 编译只使用 CLANGARM64、找不到时可按询问回退 .NET，并记录 wrapper 未签名限制。
+- 文档应说明 ARM64 的 MSYS2 编译只使用 CLANGARM64、缺少编译器但有互联网连接时先通过 MSYS2 安装、确实无法安装时才可按询问回退 .NET，记录 wrapper 未签名限制，并强调 .NET / C# 回退只是最后手段、性能明显低于原生 wrapper，且已安装的 C# wrapper 需显式重编才能换回原生版本。
 - 文档应说明 Desktop 2.5.1（Electron）与 2.6.1+（Rune）均受支持，低版本上 agent shell 与命令插值通过 wrapper 使用 MSYS2，内置持久终端在 2.6.3+ 才跟随全局 `shell`，以及卸载会整文件恢复配置的限制。
 - 两套 wrapper 应一致处理带引号的 PATH 条目、`\\?\` 长路径前缀和大小写不敏感去重。
 - wrapper 应为子进程提供 UTF-8 默认环境（`PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、`LANG=C.UTF-8`），不覆盖调用方已显式设置的同名变量。

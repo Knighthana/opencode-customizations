@@ -1,5 +1,9 @@
 # Changelog
 
+## msys-shell — 2027-01-02
+
+- 文档补充 C# / .NET 回退 wrapper 的性能警告：本机实测 wrapper 启动约慢 4 倍（约 40 ms 对 10 ms），短命令整体约慢一倍（每次调用约多 60 ms，约 118 ms 对 57 ms）；明确有互联网连接时应先通过 MSYS2 安装 gcc/clang，只有确实无法安装编译器时才回退，已安装的 C# 版本普通安装会直接复用，需用 `-Rebuild` 或 `-Compiler` 重编才能换回原生版本。
+
 ## msys-shell — 2027-01-01
 
 - Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本只把全局 `shell` 指向生成的 wrapper，不再注册服务端插件，也不修改服务环境或注入工具说明/模型上下文。
