@@ -2,7 +2,7 @@
 
 OpenCode V2 CLI / TUI 的键位定制，对应 V1 条目 [`../../v1/keybinds/`](../../v1/keybinds/README.md) 的 V2 写法。V1 与 V2 的配置文件、schema 和命令 ID 是两套体系，不互相替代。
 
-> **验证状态：** 这套 CLI 配置方案只在 OpenCode V1 上实际使用过，未发现问题；**V2 尚未实际使用验证**。下面内容是根据 V2 文档和 CLI schema 整理的迁移版本，V2 上的实际按键行为、命令 ID 是否变化以及与终端的交互都需要自行确认。`install.ps1` / `verify.ps1` / `tests/test.ps1` 只验证配置模板、合并、备份和回滚，不能证明 V2 TUI 行为正确。
+> **验证状态：** **V2 尚未实际使用验证**。下面内容是根据 V2 文档和 CLI schema 整理的迁移版本，V2 上的实际按键行为、命令 ID 是否变化以及与终端的交互都需要自行确认。`install.ps1` / `verify.ps1` / `tests/test.ps1` 只验证配置模板、合并、备份和回滚，不代表 V2 TUI 行为正确。
 
 ## V2 键位内容
 
@@ -100,4 +100,4 @@ powershell -File .\cli-tui\v2\keybinds\tests\test.ps1
 
 - 仅适用于 OpenCode V2 CLI / TUI；V1 请用 `cli-tui/v1/keybinds`。
 - 该方案没有在 V2 上实际使用过，V2 的具体命令 ID 可能随版本变化；首次使用前应在 V2 上逐项确认按键行为。
-- 安装、自检脚本只在临时目录的隔离测试中验证，未自动安装到本机，也不作用于 Desktop 的 `opencode.json(c)`。
+- 安装、自检脚本只在临时目录的隔离测试中验证，未写入真实用户配置，也不作用于 Desktop 的 `opencode.json(c)`。

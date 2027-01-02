@@ -19,8 +19,6 @@ OpenCode V2 的迁移文档写得很明确：
 | Desktop 编辑器里的红波浪线 / 跳转 / 补全 UI | **不恢复** |
 | 语言服务器本身 | **不内置**；npm 服务器按需下载，原生服务器用系统里已有的 |
 
-这个插件是给 **agent 用** 的，不是给 Desktop 的编辑器做 IDE 前端。
-
 ## 要求
 
 - OpenCode Desktop / V2；
@@ -252,7 +250,7 @@ src/foo.ts:4:14 - error: Type 'boolean' is not assignable to type 'number'.
 冷启动时，插件会在第一次工具调用或第一次编辑内部等待语言服务器就绪（等待上限为
 `coldTimeout`；hover/definition/references 等非诊断请求在 cold 状态下也使用该预算），
 并用 `$/progress` 或文档重新校验确认诊断已权威完成后再返回/附加；之后的请求走热缓存。
-未就绪或超时会明确报错/跳过，不会把等待超时伪装成 `No diagnostics.`。
+未就绪或超时会明确报错或跳过，不返回空的 `No diagnostics.`。
 
 ## 验证
 

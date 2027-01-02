@@ -2,7 +2,7 @@
 
 在 OpenCode Desktop 窗口左上角恢复「任务全览」入口：点击后在一个界面里搜索、打开、切换、改名、归档或删除全部会话。
 
-旧版 OpenCode Desktop 左上角有 `sessions-stack` 图标和 Home 全部会话界面；2.6.1 的 Rune 界面没有保留这个入口。这个插件用 `window.overlay` 槽位把同款图标放回左上角，并用 `AddDialog` 提供「任务全览」面板。
+旧版 OpenCode Desktop 左上角有 `sessions-stack` 图标和 Home 全部会话界面；2.6.1 的 Rune 界面没有保留这个入口。这个插件把同款图标放回左上角，并提供「任务全览」面板。
 
 ## 版本建议
 
@@ -48,14 +48,14 @@ powershell -File .\desktop\shared\plugins\session-overview\install.ps1 -Uninstal
 powershell -File .\desktop\shared\plugins\session-overview\verify.ps1 -Deep
 ```
 
-检查 `plugin.toml` / `init.js`、manifest 字段、核心槽位与 API 调用，以及全局配置是否指向本目录。
+检查插件文件、配置和关键接口是否齐全。
 
 ## 限制
 
-- 依赖 Psychoscript 的 `Sessions`、`Tabs`、`Dialog`、`Server`、`AddSlot`、`AddDialog` API；Desktop 大版本升级后可能需要调整。
-- 列表使用 `Sessions.List({ server: "*" })`，只显示 App 已加载的会话；归档会话是否显示取决于 App 的列表数据。
-- 归档和删除通过服务端 `PATCH/DELETE /api/session/:id` 完成，失败时会弹出错误提示，不会静默假装成功。
-- 依赖 `window.overlay`：Sidebar 布局在标题栏左侧原生图标旁显示图标按钮；顶部标签页布局在 2.6.1 上用任务全览图标替换会话搜索按钮位置，在 2.6.3+（含 2.6.7）上原生的 Home 按钮（同样是 `sessions-stack` 图标）排在搜索按钮之前，固定 `left: 52` 的覆盖层会盖住原生 Home 图标而不是搜索图标；因此搜索图标仍会显示，原生 Home 按钮和 `Alt+Home` 被插件入口占用。
-- 已在 OpenCode Desktop 2.6.1 与 2.6.7（Windows）上验证加载和任务全览面板；Desktop 2.6.3+ 原生 Home 已回归，按上面的版本建议应保持禁用。
+- 依赖 Desktop 的会话列表、对话框、槽位和服务端接口 API；Desktop 大版本升级后可能需要调整。
+- 列表只显示 App 已加载的会话；归档会话是否显示取决于 App 的列表数据。
+- 归档或删除失败时会弹出错误提示。
+- 顶部标签页布局下，图标覆盖层依赖固定位置：2.6.1 上替换会话搜索按钮位置；2.6.3+ 上原生的 Home 按钮排在搜索按钮之前，覆盖层会盖住原生 Home 图标而不是搜索图标，因此搜索图标仍显示，原生 Home 按钮和 `Alt+Home` 被插件入口占用。
+- 已在 OpenCode Desktop 2.6.1 与 2.6.7（Windows）上验证加载和任务全览面板；Desktop 2.6.3+ 按上面的版本建议应保持禁用。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)。

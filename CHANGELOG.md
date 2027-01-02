@@ -3,24 +3,24 @@
 ## msys-shell — 2027-01-03
 
 - wrapper 版本升到 `1.1.0`：独占控制台（OpenCode agent shell 的私有隐藏 conhost）在管道/重定向 stdio 下也把控制台代码页切到 UTF-8，退出不恢复，修复管道内 PowerShell/`reg.exe`/`cmd` 的 CP936 乱码；共享控制台保持仅在双真实交互控制台句柄时临时切换并恢复，共享管道不改父控制台代码页。系统 ANSI 代码页、注册表和 PowerShell 5.1 自身的文件编码限制不变。
-- wrapper `.conf` 新增可重复的 `extra_path=`；安装器新增 `-ExtraPath`，只写入本机 wrapper 配置并放在 MSYS2 工具链目录之后、继承 PATH 之前，不修改 Windows 用户/系统 PATH；重装/升级默认保留已有 `extra_path`，显式传参替换，空数组清空。
+- wrapper `.conf` 新增可重复的 `extra_path=`；安装器新增 `-ExtraPath`，只写入安装时生成的 wrapper 配置并放在 MSYS2 工具链目录之后、继承 PATH 之前，不修改 Windows 用户/系统 PATH；重装/升级默认保留已有 `extra_path`，显式传参替换，空数组清空。
 - `verify.ps1` 在 wrapper PATH 中找不到 `pwsh` 时输出非致命提醒；README 说明 `pwsh` 需可从 PATH 找到、安装器不猜路径，以及 PowerShell 7 与 5.1 的编码差异。
 - 验证：`tests/test.ps1` 86 通过，`verify.ps1` 全 PASS。
 
 ## msys-shell — 2027-01-02
 
-- 文档补充 C# / .NET 回退 wrapper 的性能警告：本机实测 wrapper 启动约慢 4 倍（约 40 ms 对 10 ms），短命令整体约慢一倍（每次调用约多 60 ms，约 118 ms 对 57 ms）；明确有互联网连接时应先通过 MSYS2 安装 gcc/clang，只有确实无法安装编译器时才回退，已安装的 C# 版本普通安装会直接复用，需用 `-Rebuild` 或 `-Compiler` 重编才能换回原生版本。
+- 文档补充 C# / .NET 回退 wrapper 的性能警告：实测 wrapper 启动约慢 4 倍（约 40 ms 对 10 ms），短命令整体约慢一倍（每次调用约多 60 ms，约 118 ms 对 57 ms）；明确有互联网连接时应优先通过 MSYS2 安装 gcc/clang，只有确实无法安装编译器时才回退，已安装的 C# 版本普通安装会直接复用，需用 `-Rebuild` 或 `-Compiler` 重编才能换回原生版本。
 
 ## msys-shell — 2027-01-01
 
 - Windows 上通过 MSYS2 bash 运行 agent shell、命令插值和 Desktop 2.6.3+ 内置终端：安装脚本只把全局 `shell` 指向生成的 wrapper，不再注册服务端插件，也不修改服务环境或注入工具说明/模型上下文。
 - 安装前完成检查，只修改 `shell` 并保留备份和安装日志；卸载整文件恢复配置并清理生成文件；从旧版升级时清理旧插件条目、旧状态文件、旧服务环境变量和旧 wrapper 残留。
-- wrapper 在本机编译，优先使用 MSYS2 gcc/clang/cc，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，主版本不同、版本落后或显式重编时重新编译。wrapper 只用一个点分三位 SemVer（当前 `1.0.1`；旧整数构建号命名、旧 `abi=` 查询格式和更旧的 `1.0.0` 会自动重编），修复带引号 PATH、`\\?\` 长路径和大小写去重；wrapper 默认补齐 UTF-8 环境（`PYTHONUTF8`/`PYTHONIOENCODING`/`LANG`，保留调用方显式设置）；标准流只做字节转发、不增删 BOM，仅在标准输入/输出均为真实控制台时临时切换到 UTF-8 代码页、退出恢复，管道/重定向场景不改控制台代码页。
+- wrapper 在安装时本地编译，优先使用 MSYS2 gcc/clang/cc，找不到时可按确认回退 Windows .NET（ARM64 的 MSYS2 编译只使用 CLANGARM64）；已安装且兼容的 wrapper 直接复用，主版本不同、版本落后或显式重编时重新编译。wrapper 只用一个点分三位 SemVer（当前 `1.0.1`；旧整数构建号命名、旧 `abi=` 查询格式和更旧的 `1.0.0` 会自动重编），修复带引号 PATH、`\\?\` 长路径和大小写去重；wrapper 默认补齐 UTF-8 环境（`PYTHONUTF8`/`PYTHONIOENCODING`/`LANG`，保留调用方显式设置）；标准流只做字节转发、不增删 BOM，仅在标准输入/输出均为真实控制台时临时切换到 UTF-8 代码页、退出恢复，管道/重定向场景不改控制台代码页。
 - 验证：`tests/test.ps1` 74 通过，`verify.ps1 -Deep` 全 PASS。
 
-## Desktop 2.7.0 — 2027-01-01（本机升级复核）
+## Desktop 2.7.0 — 2027-01-01（升级复核）
 
-- 本机升级到 OpenCode Desktop / CLI **2.7.0**；contract 仍为 1.23，7 个本地插件加载与界面行为复核通过，没有新的不兼容；`session-overview` 保持禁用。
+- 升级到 OpenCode Desktop / CLI **2.7.0**；contract 仍为 1.23，7 个插件加载与界面行为复核通过，没有新的不兼容；`session-overview` 保持禁用。
 - 验证：`lsp/tests/run.ps1` 13 通过 / 1 跳过，`msys-shell/tests/test.ps1` 41 通过，`verify.ps1 -Deep` 全部 PASS。
 - 删除 `msys-shell` 安装器中“禁止从 OpenCode 内置终端 / shell 工具运行”的错误限制；Desktop 会自动重启并重连后台服务。
 
@@ -40,36 +40,36 @@
 - 更正多个 README、`install.ps1` 与根 README 中未经实测的“按 `Ctrl+R` 重载 Desktop”说法：Desktop 2.6.7 源码 `keymap/mod.rs` 把 `ctrl+r` 绑定到 `Bind::Rename` / `session.rename`（重命名当前会话，不是重载），`shell/menus/app_menu.rs` 的 View/Reload 在 Windows 上无快捷键（macOS 原生菜单才是 Cmd+R 且只 `resync_shared/resync_view` 并重载可见浏览器标签）。已验证的重载方式是 `opencode-cli.exe reload`（实测）或输入框 `/reload`（`config.reload` 斜杠命令）；窗口插件在 `Settings > Extensions > Plugins` 每行有「重新加载」（`rune.plugins.reload` → `plugin_host::reload_plugin`），新装窗口插件未自动出现则重启 Desktop。
 - 同步更新根 `README.md`、`desktop/shared/README.md`、`docs/maintenance.md`、`docs/requirements.md` 的插件列表、安装命令、自检清单与需求；`docs/desktop-internals.md` 记录 2.6.7 的 Tab 焦点边界、重载路径与 `Ctrl+R` 复核结论。
 
-## Desktop 2.6.7 — 2026-12-26（合并远端 2.6.7 修正）
+## Desktop 2.6.7 — 2026-12-26（2.6.7 兼容修正）
 
 - 在 OpenCode Desktop 2.6.7（CLI 2.6.7，Windows）上完成从 2.6.1 的直接升级复核：contract 升到 1.23（只增加 Audio/Video 相关成员，1.21 manifest 无需修改），4 个窗口插件仍显示 On，服务端 6 个插件加载；`opencode-lsp` 的 `lsp.servers` 等工具可用、`lsp` tests 5 通过 / 1 跳过，`msys-shell` tests 29 通过且 agent shell 为 MSYS2 bash 5.3.20 / UCRT64 / gcc，`session-directory` 原生目录选择器可用，`session-overview` 任务全览对话框可用。
 - 2.6.7 加固远程/第三方 GUI 插件（远程来源作用域、内置 `Contracts` 与 `Console.Lines/Clear/Eval` 特权限制、`Server.*` 路径校验）以及大量运行时性能拆分；本仓库插件都是本地插件，不使用 `Console` / `Contracts`，不受影响。详见 `docs/compatibility.md`、`docs/desktop-internals.md`。
 - **`enter-newline` 与 2.6.7 原生 Prompt 键位（合并两轮复核结论）**：2.6.7 先分发原生 Prompt 动作，再分发插件命令，默认 `prompt.submit`（`Enter`）会抢占插件的 `Enter`。同时，Settings 录制新键会替换该动作的整个绑定（`+` 仅追加多段序列，不能录并列快捷键），把 `prompt.newline` 录成 `Enter` 会让默认 `Shift+Enter` 失效。
-  - **推荐（同时保留 `Enter` 与 `Shift+Enter`）**：保持 `enter-newline` 启用负责 `Enter`，在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 绑定并保留 `prompt.newline` 默认 `Shift+Enter`、`prompt.submit.alternate` 默认 `Ctrl/Cmd+Enter`。本机（2026-12-26 复核）按此方案重新安装并启用 `enter-newline`，最终 `settings.v3.keybinds = {"prompt.submit":"none"}`，实测 `Enter` 与 `Shift+Enter` 都插入换行、`Ctrl+Enter` 正常发送。
-  - **原生-only 备选**：只想要 `Enter` 换行、不需要 `Shift+Enter` 时，可卸载/禁用插件，把 `prompt.newline` 录为 `Enter`，冲突时 Replace（`prompt.submit` 变为 `none`，插件残留的 `enter-newline.newline: none` 可在卸载后重置再重录清除）；本机 2026-12-26 也实测过该方案（`{"prompt.newline":"enter","prompt.submit":"none"}`），`Enter` 换行、`Ctrl+Enter` 发送正常，但 `Shift+Enter` 失效。不要把 `prompt.submit` 改到 `Mod+Enter`（与 `prompt.submit.alternate` 冲突且 `alternate` 先命中）。
+  - **推荐（同时保留 `Enter` 与 `Shift+Enter`）**：保持 `enter-newline` 启用负责 `Enter`，在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 绑定并保留 `prompt.newline` 默认 `Shift+Enter`、`prompt.submit.alternate` 默认 `Ctrl/Cmd+Enter`。2026-12-26 按此方案复核：`settings.v3.keybinds = {"prompt.submit":"none"}`，实测 `Enter` 与 `Shift+Enter` 都插入换行、`Ctrl+Enter` 正常发送。
+  - **原生-only 备选**：只想要 `Enter` 换行、不需要 `Shift+Enter` 时，可卸载/禁用插件，把 `prompt.newline` 录为 `Enter`，冲突时 Replace（`prompt.submit` 变为 `none`，插件残留的 `enter-newline.newline: none` 可在卸载后重置再重录清除）；2026-12-26 也实测过该方案（`{"prompt.newline":"enter","prompt.submit":"none"}`），`Enter` 换行、`Ctrl+Enter` 发送正常，但 `Shift+Enter` 失效。不要把 `prompt.submit` 改到 `Mod+Enter`（与 `prompt.submit.alternate` 冲突且 `alternate` 先命中）。
   - `Alt+Enter` 的原生 `prompt.submit.first` 是插到队列**最前**（`QueueFirst` / `first_queued`），不是队尾；若要队尾追加，在 `后续消息行为 = Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`（随设置生效，不是无条件始终 Queue）。
 - `net-proxy` 2.1.0：2.6.7 的新会话页草稿 composer 也会渲染 `AddComposerPill`，与插件原有的 `new-session.composer.after` 槽位叠加出两个重复的代理胶囊；移除 `new-session.composer.after`，保留 `AddComposerPill`（会话页 + 新会话页）与 `home.main`（Home 视图）。`verify.ps1 -Deep` 改为检查 `home.main` 槽位且不再使用 `new-session.composer.after`，README 同步说明。
 - `session-overview` 在 2.6.7 上实测仍能打开任务全览面板，但 2.6.3+ 顶部标签栏把原生 Home（`sessions-stack`）插在搜索之前，插件的固定 `left: 52` 覆盖层实际盖住原生 Home 按钮而非搜索按钮，搜索图标仍可见；更新 README 说明该版本分配仍为可选安装、推荐不安装。
-- 合并远端 `92f35f2`（`temporary commit`）时解决 6 个文档冲突，采纳其 2026-12-25 的 `Shift+Enter` 单绑定修正与 `prompt.submit.first` 语义补充，并保留本轮 `net-proxy` 2.1.0、`session-overview` 说明、2.6.7 加固调查与原生-only 实测记录；`enter-newline/install.ps1` 合并后的两段 2.6.5+ 提示统一为一套完整方案。
+- 统一 `enter-newline/install.ps1` 的 2.6.5+ 提示为一套完整方案。
 - 更新根 `README.md`、`enter-newline` / `net-proxy` / `session-overview` / `lsp` / `session-directory` / `msys-shell` README、`docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`。
 
 ## Desktop 2.6.7 — 2026-12-25（换行键修正）
 
 - 复查发现 Desktop Settings 录制 `prompt.newline = Enter` 会替换其默认 `Shift+Enter`（录制保存单个按键序列，`+` 只是追加多段序列，不能录并列快捷键），因此仅用原生 `prompt.newline = Enter` 会使 `Shift+Enter` 换行失效。
-- 2.6.7 当前推荐：保持 `enter-newline` 启用负责 `Enter`，`Settings > Shortcuts > Prompt` 里 `prompt.submit` 解除绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`；同时把 `prompt.submit.alternate` 恢复默认 `Ctrl+Enter`。本机已重新安装 `enter-newline` 回到全局配置；用户需在界面修正键位。
+- 2.6.7 当前推荐：保持 `enter-newline` 启用负责 `Enter`，`Settings > Shortcuts > Prompt` 里 `prompt.submit` 解除绑定，原生 `prompt.newline` 保留默认 `Shift+Enter`；同时把 `prompt.submit.alternate` 恢复默认 `Ctrl+Enter`。用户需在界面修正键位。
 - `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md` 补充 `prompt.submit.first`（Alt+Enter）源码语义：它是 `SubmitMode::QueueFirst`，始终 Queue 但经 `first_queued` / `enqueue_prompt_first` 插到队列最前，不是队尾；要队尾追加可在 `后续消息行为=Queue` 时解除 `prompt.submit.first` 并把 `prompt.submit` 设为 `Alt+Enter`（随设置生效，不是无条件）。
 - 从根 README、`enter-newline/README.md`、`install.ps1` 提示、`docs/compatibility.md`、`docs/desktop-internals.md` 与 `docs/requirements.md` 修正上一版“2.6.5+ 一律卸载插件”的说明，区分同时保留 `Enter`/`Shift+Enter`（插件+原生混合）与原生-only（仅 `Enter`，失去 `Shift+Enter`）两种方案。
 
 ## Desktop 2.6.7 — 2026-12-24
 
-- 本机从 Desktop 2.6.3 升级到 2.6.7；复核发现 `enter-newline` 虽能加载，但 `Enter` 绑定会被 2.6.5+ 原生 Prompt 快捷键（默认 `prompt.submit` = `Enter`）先手抢占，实际无法插入换行。已从全局 `opencode.json` 卸载 `enter-newline`，保留 `net-proxy`、`opencode-lsp`、`session-directory`、`msys-shell`，并保持 `session-overview` 禁用。
+- 复核 Desktop 2.6.7：`enter-newline` 虽能加载，但 `Enter` 绑定会被 2.6.5+ 原生 Prompt 快捷键（默认 `prompt.submit` = `Enter`）先手抢占，实际无法插入换行。
 - `net-proxy` 胶囊、`session-directory` 标题栏按钮及 `opencode-lsp` 的 `lsp_*` 工具在 2.6.7 上正常；`net-proxy`、`opencode-lsp`、`session-directory`、`session-overview`、`msys-shell` 的 `verify.ps1 -Deep` 全部通过；contract 1.23 对既有 1.21 manifest 保持兼容。
 - 更新 `enter-newline` / 根 README 的 2.6.5+ 说明：改用原生 `Settings > Shortcuts > Prompt`，先把 `prompt.newline` 设为 `Enter` 并解除 `prompt.submit` 的 `Enter`（不要占用已被 `prompt.submit.alternate` 使用的 `Mod+Enter` / `Mod+Shift+Enter`），再保留 `prompt.submit.alternate` / `prompt.submit.first` / `prompt.submit.inPlace` 作为插话引导、排队等原生绑定。
 - 更新 `docs/compatibility.md`、`docs/desktop-internals.md`、`docs/requirements.md`，记录 2.6.7 实测结果、契约 1.23 与原生 Prompt 键位先于插件命令分发的源码依据，以及 2.6.7 相关验证记录。
 
-## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，本机尚未升级；已由 2.6.7 复核）
+## 预备 — 2026-12-21（Desktop 2.6.4–2.6.6，已由 2.6.7 复核）
 
-- 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，标注尚未在本机升级实测。
+- 上游最新 release 已到 `v2.6.6`；补充 2.6.4+ contract 1.22 兼容规则、2.6.5 原生可改键的五个 Prompt 动作（含 `prompt.newline`）以及 2.6.6 按服务器隔离 GUI 插件等预备记录，当时尚未实测。
 - `enter-newline/README.md` 注明 2.6.5+ 原生快捷键可替代本插件，升级后优先用原生绑定并禁用/卸载插件。
 - 修复 `cli-tui/v1`、`cli-tui/v2` 的 `windows-terminal/verify.ps1` 里局部 `$settingsPath` 与参数 `$SettingsPath` 大小写互相覆盖的问题，使 `-SettingsPath` 对隔离测试真正生效。
 - 修正可选 CLI/TUI 自检语义：`tui.jsonc` / `cli.json` 未安装、找不到 Windows Terminal 设置或 `Ctrl+Enter` 动作未安装时，`verify.ps1` 输出 `SKIP` 并退出 0；目标已存在但解析失败、内容不符、动作/绑定错误或冲突时仍输出 `FAIL` 并退出 1。隔离测试补充对应断言（V1 48 项、V2 45 项通过）。
@@ -79,7 +79,7 @@
 - 对照上游 `v2.6.1` 源码复核 Desktop 2.6.1 的原生提交规则（与 2.6.3 一致）：`Ctrl+Enter` = `prompt.submit.alternate`（与 `后续消息行为` 相反），`Alt+Enter` = `prompt.submit.first`（运行中始终优先排队），`Alt+Shift+Enter`（Windows/Linux）与 macOS 的 `Ctrl+Enter` = `prompt.submit.inPlace`（默认投递、不滚动时间线），`prompt.dictate` = `Ctrl+Shift+M`；`Commands.Run` 对非内置插件只允许运行自己的命令。`enter-newline` README、根 README、`docs/requirements.md`、`docs/compatibility.md`、`docs/desktop-internals.md` 补充 2.6.1 适用说明与源码复核依据。
 - `enter-newline/install.ps1` 的安装完成提示移除 2.3.0 的 `Ctrl+Enter send`，改为说明 2.4.0 只提供可改键的「插入换行」以及 2.6.1 / 2.6.3 原生提交键；`enter-newline/verify.ps1 -Deep` 增加对安装提示不宣传已移除命令的检查。
 - 修正 `msys-shell` 的 2.6.1 文档与根 README：Desktop 2.6.1 的 `persistentPty.create` 尚未读取位置配置的 `shell`（2.6.3 才加入 `configuredShell`），因此 2.6.1 上内置持久终端不跟随配置的 `shell`，插件只保证 agent shell / 命令插值 / 服务环境走 MSYS2；2.6.3+ 的持久终端跟随配置。
-- 在 Desktop 2.6.1 上复核：6 个插件 `verify.ps1 -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过、旧 Electron 测试 `Skipped`；`Settings > Shortcuts` 搜索「换行」仅显示「插入换行」默认 `Enter`；已通过界面重置清除残留的 `enter-newline.system: none`，当前 `settings.v3.keybinds = {}`。
+- 在 Desktop 2.6.1 上复核：6 个插件 `verify.ps1 -Deep` 全部 PASS、`msys-shell` tests 29 通过、`lsp` tests 5 通过 / 1 跳过、旧 Electron 测试 `Skipped`；`Settings > Shortcuts` 搜索「换行」仅显示「插入换行」默认 `Enter`；界面重置可清除残留绑定（如 `enter-newline.system: none`）。
 
 ## msys-shell — 2026-12-19
 
@@ -118,7 +118,7 @@
 - 修正兼容性策略表述：`verify.ps1` 不以版本号作为放行条件，仍按文件、配置和结构检查；但每次 Desktop 升级都必须实际复核行为并更新里程碑分配，`verify -Deep` 全绿不等于界面行为无冲突。
 - 修复安装脚本首次备份逻辑：`enter-newline`、`lsp`、`msys-shell` 不再在重复安装时覆盖最初的 `opencode.json` 备份。
 - 修复 `lsp/tests/run.ps1` 只查找旧 `resources\opencode-cli.exe` 的问题，兼容 Rune 根目录 CLI 与 Electron 布局；Electron 时代的 `enter-newline` / `net-proxy` 无头行为测试在 Rune 树上提示 `Skipped` 并退出 0。
-- 修正文档与 `msys-shell` 自检：`desktop-internals.md` 明确区分 Electron 历史记录与 Rune 2.6.x 当前流程；`compatibility.md` 修正 2.6.1 验证记录的迁移描述（只有四个窗口插件迁移到 Psychoscript，本机 2.6.1 未安装 `msys-shell`）；`msys-shell/verify.ps1` 在 Rune 布局下读取 `opencode-cli.version` 显示 Desktop 版本，不再误报启动器版本 1.1.1；根 README 的 `enter-newline` 文案统一为「插话发送」；把 PowerShell 5.1 / 7+ 兼容要求明确限定为 Windows 的 PowerShell 脚本，不适用于 Linux/macOS 的 CLI/TUI 等其他目标。
+- 修正文档与 `msys-shell` 自检：`desktop-internals.md` 明确区分 Electron 历史记录与 Rune 2.6.x 当前流程；`compatibility.md` 修正 2.6.1 验证记录的迁移描述（只有四个窗口插件迁移到 Psychoscript，2.6.1 的验证未安装 `msys-shell`）；`msys-shell/verify.ps1` 在 Rune 布局下读取 `opencode-cli.version` 显示 Desktop 版本，不再误报启动器版本 1.1.1；根 README 的 `enter-newline` 文案统一为「插话发送」；把 PowerShell 5.1 / 7+ 兼容要求明确限定为 Windows 的 PowerShell 脚本，不适用于 Linux/macOS 的 CLI/TUI 等其他目标。
 
 ## Desktop 2.6.1 — 2026-12-18
 

@@ -1,9 +1,9 @@
 # keybinds（V1）
 
-OpenCode V1 TUI 的个人键位定制，保留自原 gist：
+OpenCode V1 TUI 的键位定制，保留自原 gist：
 [Knighthana/08157ea3f9198b52878eb787a91eafc7](https://gist.github.com/Knighthana/08157ea3f9198b52878eb787a91eafc7)。
 
-这套方案已经在 **OpenCode V1** 上实际使用过，未发现问题。
+这套键位已在 **OpenCode V1** 上实际使用，未发现已知问题。
 
 这是 **V1 版本**的配置，只适用于 OpenCode V1 的终端客户端。OpenCode V2 已改用全局 `cli.json` 和点分命令 ID，不读取也不迁移 `tui.jsonc`；V2 条目请使用 [`../../v2/keybinds/`](../../v2/keybinds/README.md)，其实际表现尚未验证。
 
@@ -33,7 +33,7 @@ OpenCode V1 TUI 的个人键位定制，保留自原 gist：
 
 ## 要求
 
-- OpenCode V1 CLI / TUI（这套方案实际使用过的版本；不要装到 V2，V2 请用 `cli-tui/v2/keybinds`）；
+- OpenCode V1 CLI / TUI（已实际使用；V2 请改用 `cli-tui/v2/keybinds`）；
 - Windows PowerShell 5.1（系统自带）或 PowerShell 7+；
 - Windows Terminal 动作可选，仅在 Windows 上需要区分 `Ctrl+Enter` 和 `Enter` 时使用。
 

@@ -3,9 +3,9 @@
 给 OpenCode Desktop 的输入框加一个可改键的 **「插入换行」** 命令：默认按 `Enter`
 插入换行，而不是直接发送。
 
-2.4.0 起插件只负责这一个功能。Desktop 2.6.x 的插件 API 不允许第三方插件调用内置的
+插件只负责「插入换行」这一个功能。Desktop 2.6.x 的插件 API 不允许第三方插件调用内置的
 `prompt.submit*` 命令，也没有“按指定投递方式提交草稿”的接口，所以插话、加入队列和
-跟随系统设置发送改由 Desktop 原生按键处理；配置方法见下一节。
+跟随系统设置发送由 Desktop 原生按键处理；配置方法见下一节。
 
 > **Desktop 2.6.5+（含 2.6.7）想同时保留 `Enter` 和 `Shift+Enter` 换行时：** 继续启用本插件，
 > 在 `Settings > Shortcuts > Prompt` 解除 `prompt.submit` 的绑定并保留原生 `prompt.newline`
@@ -37,7 +37,7 @@
 
 空闲（没有运行中的轮次）时，`Ctrl+Enter`、`Alt+Enter` 和默认提交都直接发送。
 
-## Desktop 2.6.5+（含 2.6.7，已实测）
+## Desktop 2.6.5+（含 2.6.7）
 
 上游 2.6.5 在 `Settings > Shortcuts > Prompt`（中文界面「快捷键 > 提示」）原生开放了
 `prompt.submit`（Send prompt）、`prompt.newline`（Insert newline）、
@@ -71,7 +71,7 @@ Desktop 2.6.5+ 的 composer 会先分发原生 Prompt 动作，再分发插件�
 
 本方案最终 `settings.v3.keybinds` 只需 `{"prompt.submit":"none"}`（若之前改过
 `prompt.submit.alternate`，在界面点该行右侧恢复图标或重置快捷键后重新解绑
-`prompt.submit`；其余保持默认）。2026-12-26 本机按此方案实测：`Enter` 和 `Shift+Enter`
+`prompt.submit`；其余保持默认）。按此方案实测：`Enter` 和 `Shift+Enter`
 都插入换行，`Ctrl+Enter` 正常发送。
 
 > **为什么不能只录 `Enter` 到 `prompt.newline` 来同时保留两个键：** Settings > Shortcuts
@@ -95,7 +95,7 @@ Desktop 2.6.5+ 的 composer 会先分发原生 Prompt 动作，再分发插件�
 4. 保留默认 `Ctrl+Enter`（另一种方式发送，引导/排队）、`Alt+Shift+Enter`（发送时不滚动
    到底部）。`Alt+Enter` 的 `prompt.submit.first` 见上文“排到最前 / 队尾”说明。
 
-本机 2026-12-26 也实测过该 native-only 方案：`Enter` 换行、`Ctrl+Enter` 发送并保留换行，
+该 native-only 方案实测：`Enter` 换行、`Ctrl+Enter` 发送并保留换行，
 但 `Shift+Enter` 因绑定被替换而失效。不要把 `prompt.submit` 改到 `Mod+Enter`：默认的
 `prompt.submit.alternate` 已经占用 `Mod+Enter` / `Mod+Shift+Enter`，且源码分发顺序是
 `SubmitFirst`、`SubmitInPlace`、`SubmitAlternate`、`Submit`、`Newline`，所以 `Mod+Enter`
@@ -170,33 +170,27 @@ Desktop 升级后如果按键行为恢复默认，跑一次：
 powershell -File .\desktop\shared\plugins\enter-newline\verify.ps1 -Deep
 ```
 
-`-Deep` 会检查 `plugin.toml` / `init.js`、manifest 字段、「插入换行」命令的默认按键、
-可改键标记、守卫调用、配置是否指向本目录，以及是否误用了非内置插件不能调用的
-`Commands.Run` 或已删除的 `steer` / `queue` / `system` 命令。全部 `PASS` 说明文件、
-配置和代码结构完整；实际按键仍需要在输入框里确认一次。
+`-Deep` 会检查插件文件、配置和「插入换行」命令的关键定义；全部 `PASS` 说明文件与配置完整，
+实际按键仍需要在输入框里确认一次。
 
 ## 限制
 
 - 2.6.1 / 2.6.3 的 Psychoscript API 中，`Commands.Run` 对安装的第三方插件只允许
   运行插件自己的命令；插件调用内置 `prompt.submit` / `prompt.submit.alternate` 会失败。
-  `Composer` 服务只提供只读的 `Delivery()` 和 `SendAttachment`，没有按指定投递方式
-  提交草稿的方法。
-- 因此 2.4.0 移除了 2.3.0 的 `steer` / `queue` / `system` 命令；它们在 Rune 2.6.x
-  上无法工作，留在快捷键页只会误导用户。
+  `Composer` 服务没有按指定投递方式提交草稿的方法，因此插件只提供「插入换行」，
+  插话、排队和跟随系统设置发送由 Desktop 原生按键处理。
 - `Alt+Enter` 在 Desktop 2.6.1 / 2.6.3 原生就是“运行中始终优先排队”，不受
   “后续消息行为”影响；当前配置无法把它变成插话引导。
 - `Enter` 原生默认提交已被「插入换行」占用。把“后续消息行为”设为“加入队列”能换来
   `Ctrl+Enter` 插话引导，但发送按钮等默认提交入口在运行中也会排队。
-- 当前代码在 OpenCode Desktop 2.6.1 / 2.6.3（Windows）上通过 `verify.ps1 -Deep`；2.6.1
-  的提交键位与 `Commands.Run` 权限限制已对照上游 `v2.6.1` 源码复核。完整按键行为仍需
-  在界面中确认。等上游提供提交 API 后可以恢复四个可改键功能。
-- Desktop 2.6.5+（已实测 2.6.7）的原生 prompt 快捷键先于插件命令分发：默认 `prompt.submit`
+- 在 OpenCode Desktop 2.6.1 / 2.6.3 / 2.6.7（Windows）上通过 `verify.ps1 -Deep`；2.6.1
+  的提交键位与 `Commands.Run` 权限限制已对照上游 `v2.6.1` 源码复核。
+- Desktop 2.6.5+ 的原生 prompt 快捷键先于插件命令分发：默认 `prompt.submit`
   占用 `Enter` 时本插件无法拦截 `Enter`，必须解除 `prompt.submit` 绑定本插件才能接管
   `Enter`；同时 Settings 录制新键会替换整个绑定，把 `prompt.newline` 录成 `Enter` 会使
   `Shift+Enter` 失效（详见上文两种方案）。
 - 原生-only 方案卸载本插件后 `verify.ps1 -Deep` 的 `config points at this plugin` 会按
-  预期失败（与 `msys-shell` 未安装时相同），表示配置已不再加载本插件；混合方案保持安装
-  时自检正常。
+  预期失败，表示配置已不再加载本插件；混合方案保持安装时自检正常。
 
 实现原理和内部依赖见 [`docs/desktop-internals.md`](../../../../docs/desktop-internals.md)，
 版本变化见 [`docs/compatibility.md`](../../../../docs/compatibility.md)。

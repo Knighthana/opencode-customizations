@@ -12,7 +12,7 @@
 
 **CLI / TUI 键位：**
 
-- **[cli-tui/v1/keybinds](cli-tui/v1/keybinds/README.md)**：OpenCode V1 TUI 的个人键位（原 gist 的 `tui.jsonc`、Windows Terminal 动作、安装/自检/测试）；这套方案已在 V1 上实际使用，未发现问题。
+- **[cli-tui/v1/keybinds](cli-tui/v1/keybinds/README.md)**：OpenCode V1 TUI 的键位（原 gist 的 `tui.jsonc`、Windows Terminal 动作、安装/自检/测试）；已在 V1 上实际使用，未发现已知问题。
 - **[cli-tui/v2/keybinds](cli-tui/v2/keybinds/README.md)**：按 V2 文档整理的 `cli.json` 迁移条目、Windows Terminal 动作、安装/自检/测试和 V1→V2 差异对照；**V2 尚未实际使用验证**。
 
 各插件可以单独安装；具体安装建议按 Desktop 版本见下表。OpenCode Desktop 2.6.1 起，窗口端插件使用 Rune / Psychoscript 运行时（`plugin.toml` + `init.js`），旧的 Electron 插件不再加载；`opencode-lsp` 是服务端 TypeScript 插件，`msys-shell` 只配置 shell。`cli-tui/` 下的 V1 / V2 键位分别对应两个版本的 CLI / TUI，不操作 Desktop 配置。
@@ -30,7 +30,7 @@
 
 `cli-tui/` 下的 V1 / V2 键位按 CLI / TUI 版本分别维护，不参与 Desktop 插件里程碑分配。
 
-## 我该装哪个？
+## 按需求选择
 
 | 你的情况 | 装这个 |
 | --- | --- |
@@ -105,7 +105,7 @@ OpenCode Desktop 2.6.1+ 的窗口端 Psychoscript 插件（`enter-newline`、`co
 
 安装脚本会把插件条目合并进 `%USERPROFILE%\.config\opencode\opencode.json`，保留已有配置，并在修改前备份原配置（例如 `opencode.json.bak` 或插件专用的备份文件）。
 
-> 因为记录的是绝对路径，移动或重命名仓库后需要重新运行对应插件的 `install.ps1`，或直接改写 `opencode.json` 里的旧路径。否则插件列表里可能仍有条目，但功能不会生效；`verify.ps1 -Deep` 会指出不存在的路径。
+> 配置里记录的是绝对路径，移动或重命名仓库后需要重新运行对应插件的 `install.ps1`，或直接改写 `opencode.json` 里的旧路径。否则插件列表里可能仍有条目，但功能不会生效；`verify.ps1 -Deep` 会指出不存在的路径。
 
 > 安装和自检脚本目前只在 Windows 上验证过。插件代码本身不依赖操作系统，macOS/Linux 可以手动把插件目录加入 `~/.config/opencode/opencode.json`，但尚未验证。
 
@@ -169,7 +169,7 @@ Windows 上让 agent 的 shell 工具和 Desktop 2.6.3+ 的内置终端使用 MS
 
 ## CLI / TUI 键位
 
-V1 和 V2 的终端客户端配置是两套体系，按版本分别安装。这套 CLI 配置方案只在 OpenCode V1 上实际使用过，未发现问题；V2 条目是按 V2 文档和 CLI schema 整理的迁移版本，**V2 的实际使用情况尚未验证**。
+V1 和 V2 的终端客户端配置是两套体系，按版本分别安装。V1 键位已在 OpenCode V1 上实际使用，未发现已知问题；V2 条目是按 V2 文档和 CLI schema 整理的迁移版本，**V2 的实际使用情况尚未验证**。
 
 | 条目 | 版本 | 写入的全局配置 | 验证状态 | 说明 |
 | --- | --- | --- | --- | --- |

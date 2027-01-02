@@ -98,11 +98,10 @@ powershell -File .\desktop\shared\plugins\net-proxy\verify.ps1 -Deep
 
 ## 限制
 
-- 窗口端使用 Psychoscript 的 `AddComposerPill` / `AddSlot` / `Server.RpcAsync` API，服务端沿用 TypeScript RPC；Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或菜单异常，不会静默改变网络走向。
-- 会话页和新会话页都由 `AddComposerPill` 显示同一个开关（Desktop 2.6.7 的草稿 composer 也会渲染 composer pill），Home 视图用 `home.main` 槽位显示一次；不再使用 `new-session.composer.after`，否则 2.6.7 的新会话页会出现两个重复的代理开关。Desktop 改掉 `home.main` 槽位时只影响 Home 视图，会话和新会话页里的胶囊不受影响。`@opencode/ui` 的 `ui.row`/`ui.col` 子节点必须传数组，传成可变参数会出现空菜单。
+- 窗口端使用 Psychoscript 的 `AddComposerPill` / `AddSlot` / `Server.RpcAsync` API，服务端使用 TypeScript RPC；Desktop 升级后可能需要小幅调整。失效表现为胶囊消失或菜单异常，不会静默改变网络走向。
+- 会话页和新会话页的胶囊由 composer pill 显示，Home 视图使用 `home.main` 槽位；Desktop 改掉该槽位时只影响 Home 视图的开关。
 - 代理变量作用于服务进程的 `fetch`。使用 WebSocket transport 的 provider 可能不读取这些变量。
 - 切换只影响新请求，正在流式输出的响应不会迁移。
 - 切换到 `proxy` 时会先对上游做一次 1.5 秒 TCP 探测；连不上就按直连运行，胶囊显示 `代理: 中断·直连`。运行中不会自动复检，代理中途挂掉后需要手动切到直连。
 - 探测只判断端口可达，不校验认证或节点质量。
 - 状态文件属于全局配置，多个 profile 共用；内容只有模式和上游地址。上游 URL 的账号密码（如果有）会原样保存在这里，不会写进日志。
-- 服务端每秒对状态文件做一次 `stat` 检查是否有外部修改；只读元数据，不写文件。切换本身只改进程内的环境变量，点开关时才写一次 JSON。
